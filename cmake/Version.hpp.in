@@ -1,0 +1,38 @@
+#pragma once
+// 생성된 파일 (cmake/Version.hpp.in). 고치지 않는다.
+// Afferoryta 버전 · 빌드 식별 · ABI 태그 (Axiontela 와 같은 방식).
+//
+// ABI: 모든 C++ 선언은 inline namespace `afferoryta::abi_v<MAJOR>_<MINOR>` 안에 있다 → 버전이 다른 헤더 · 라이브러리를
+// 섞으면 링크 오류가 난다. 사용자는 계속 `afferoryta::` 로 쓴다. MSVC 는 detect_mismatch 로 명확한 링크 오류를 추가로 낸다.
+// C ABI (afferoryta/ffi/afferoryta.h) 는 이 이름공간과 무관하다 — afferoryta_abi_version() 으로 확인한다.
+
+#include <axiontela/base/Version.hpp>
+
+#define AFFERORYTA_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define AFFERORYTA_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define AFFERORYTA_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define AFFERORYTA_VERSION_STRING "@PROJECT_VERSION@"
+#define AFFERORYTA_GIT_COMMIT "@AFFERORYTA_GIT_COMMIT@"
+#define AFFERORYTA_ABI_TAG "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@"
+#define AFFERORYTA_ABI_NAMESPACE abi_v@PROJECT_VERSION_MAJOR@_@PROJECT_VERSION_MINOR@
+// 빌드에 쓴 Axiontela (axiontela.lock.json)
+#define AFFERORYTA_AXIONTELA_VERSION "@AFFERORYTA_AXIONTELA_VERSION@"
+
+#if defined(_MSC_VER)
+#pragma detect_mismatch("afferoryta_abi", AFFERORYTA_ABI_TAG)
+#endif
+
+namespace afferoryta::inline AFFERORYTA_ABI_NAMESPACE {
+
+struct SdkVersion {
+    int major;
+    int minor;
+    int patch;
+};
+
+inline constexpr SdkVersion kSdkVersion{AFFERORYTA_VERSION_MAJOR, AFFERORYTA_VERSION_MINOR, AFFERORYTA_VERSION_PATCH};
+inline constexpr const char* kSdkVersionString = AFFERORYTA_VERSION_STRING;
+inline constexpr const char* kSdkGitCommit = AFFERORYTA_GIT_COMMIT;
+inline constexpr const char* kAxiontelaVersionString = AFFERORYTA_AXIONTELA_VERSION;
+
+} // namespace afferoryta

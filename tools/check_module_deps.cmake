@@ -1,0 +1,111 @@
+# 모듈 의존 검사 (Axiontela · Thesoryta tools/check_module_deps.cmake 와 같은 방식 + Afferoryta 규칙):
+#   1. include/afferoryta/<m> · src/<m> 의 #include <afferoryta/<x>/...> 가 그래프 (cmake/AfferorytaModuleGraph.cmake) 의
+#      직접 의존 (또는 자기 자신) 인가 — 모듈 디렉터리는 snake_case (TextInput → text_input)
+#   2. #include <axiontela/<x>/...> 가 AFFERORYTA_MODULE_AXIONTELA_DEPS_<m> 에 있는가
+#   3. 공개 헤더가 운영체제 헤더 (windows.h · X11 · Cocoa 등) · Sandbox 경로 · 서드파티를 include 하지 않는가
+#   4. 핵심 모듈이 통합 (integrations/ — SDL · GLFW · Serivexa) 이나 금지 SDK (Sandbox · GraphicsSDK · Genesyra · …) 를
+#      include 하지 않는가 (단방향 의존)
+#   5. 그래프에 없는 모듈 디렉터리가 없는가, 그래프에 순환이 없는가
+#   cmake -DAFFERORYTA_ROOT=<저장소> -P tools/check_module_deps.cmake      위반이 있으면 FATAL_ERROR (종료 코드 1)
+
+cmake_minimum_required(VERSION 3.28)
+
+if(NOT AFFERORYTA_ROOT)
+    set(AFFERORYTA_ROOT "${CMAKE_CURRENT_LIST_DIR}/..")
+endif()
+get_filename_component(AFFERORYTA_ROOT "${AFFERORYTA_ROOT}" ABSOLUTE)
+include("${AFFERORYTA_ROOT}/cmake/AfferorytaModuleGraph.cmake")
+
+function(_dir_of module out)
+    if(module STREQUAL "FFI")
+        set(${out} ffi PARENT_SCOPE)
+        return()
+    endif()
+    string(REGEX REPLACE "([a-z0-9])([A-Z])" "\\1_\\2" snake "${module}")
+    string(TOLOWER "${snake}" snake)
+    set(${out} ${snake} PARENT_SCOPE)
+endfunction()
+
+set(violations "")
+set(known_dirs "")
+foreach(module IN LISTS AFFERORYTA_MODULES)
+    _dir_of(${module} d)
+    list(APPEND known_dirs ${d})
+endforeach()
+
+set(forbidden_public "windows[.]h|winuser[.]h|xinput[.]h|unistd[.]h|pthread[.]h|dlfcn[.]h|X11/|wayland-|xkbcommon/|libinput[.]h|linux/input|Cocoa/|AppKit/|GameController/|IOKit/|SDL3?/|GLFW/|serivexa/|nlohmann/")
+set(forbidden_sdks "sandbox/|graphics_sdk/|graphicssdk/|genesyra/|cytoryta/|nexoryta/|dynamoryta/|sonoryta/|thesoryta/|afferoryta/integrations/")
+
+foreach(module IN LISTS AFFERORYTA_MODULES)
+    _dir_of(${module} dir)
+    set(allowed ${dir})
+    foreach(dep IN LISTS AFFERORYTA_MODULE_DEPS_${module})
+        _dir_of(${dep} depdir)
+        list(APPEND allowed ${depdir})
+    endforeach()
+    set(allowed_ax "")
+    foreach(dep IN LISTS AFFERORYTA_MODULE_AXIONTELA_DEPS_${module})
+        string(TOLOWER "${dep}" depdir)
+        list(APPEND allowed_ax ${depdir})
+    endforeach()
+
+    file(GLOB_RECURSE files
+        "${AFFERORYTA_ROOT}/include/afferoryta/${dir}/*.hpp"
+        "${AFFERORYTA_ROOT}/include/afferoryta/${dir}/*.h"
+        "${AFFERORYTA_ROOT}/src/${dir}/*.hpp"
+        "${AFFERORYTA_ROOT}/src/${dir}/*.cpp"
+        "${AFFERORYTA_ROOT}/src/${dir}/*.mm")
+    foreach(file IN LISTS files)
+        file(STRINGS "${file}" includes REGEX "^[ \t]*#[ \t]*include")
+        file(RELATIVE_PATH rel "${AFFERORYTA_ROOT}" "${file}")
+        foreach(line IN LISTS includes)
+            string(TOLOWER "${line}" lower)
+            if(lower MATCHES "[<\"](${forbidden_sdks})")
+                list(APPEND violations "${rel}: core module includes a forbidden SDK / integration: ${line}")
+            elseif(line MATCHES "<afferoryta/([a-z_]+)/")
+                set(target_dir "${CMAKE_MATCH_1}")
+                if(NOT target_dir IN_LIST known_dirs)
+                    list(APPEND violations "${rel}: includes unknown module '${target_dir}'")
+                elseif(NOT target_dir IN_LIST allowed)
+                    list(APPEND violations "${rel}: module ${module} may not include '${target_dir}' (allowed: ${allowed})")
+                endif()
+            elseif(line MATCHES "<axiontela/([a-z_]+)/")
+                set(target_dir "${CMAKE_MATCH_1}")
+                if(NOT target_dir IN_LIST allowed_ax)
+                    list(APPEND violations "${rel}: module ${module} may not include axiontela/${target_dir} (allowed: ${allowed_ax})")
+                endif()
+            endif()
+            if(rel MATCHES "^include/" AND line MATCHES "[<\"](${forbidden_public})")
+                list(APPEND violations "${rel}: public header includes an OS/third-party header: ${line}")
+            endif()
+        endforeach()
+    endforeach()
+endforeach()
+
+file(GLOB public_dirs LIST_DIRECTORIES true "${AFFERORYTA_ROOT}/include/afferoryta/*")
+foreach(path IN LISTS public_dirs)
+    if(IS_DIRECTORY "${path}")
+        get_filename_component(name "${path}" NAME)
+        if(NOT name IN_LIST known_dirs)
+            list(APPEND violations "include/afferoryta/${name}: directory is not a module in cmake/AfferorytaModuleGraph.cmake")
+        endif()
+    endif()
+endforeach()
+
+# 그래프 자체: 의존은 앞선 모듈이어야 한다 (순환 금지)
+set(seen "")
+foreach(module IN LISTS AFFERORYTA_MODULES)
+    foreach(dep IN LISTS AFFERORYTA_MODULE_DEPS_${module})
+        if(NOT dep IN_LIST seen)
+            list(APPEND violations "graph: ${module} depends on ${dep}, which is not listed before it (cycle or bad order)")
+        endif()
+    endforeach()
+    list(APPEND seen ${module})
+endforeach()
+
+if(violations)
+    list(JOIN violations "\n  " text)
+    message(FATAL_ERROR "Module dependency violations:\n  ${text}")
+endif()
+list(LENGTH AFFERORYTA_MODULES count)
+message(STATUS "Module dependencies OK (${count} modules)")

@@ -1,0 +1,50 @@
+@PACKAGE_INIT@
+
+# Afferoryta 패키지 설정.
+#   find_package(Afferoryta 0.1 CONFIG REQUIRED)                                  # 모든 모듈
+#   find_package(Afferoryta 0.1 CONFIG REQUIRED COMPONENTS Action Context C)      # 특정 모듈 · C ABI 가 있는지 확인
+#   target_link_libraries(app PRIVATE Afferoryta::Afferoryta)                     # 우산 타깃 (켜진 모든 모듈)
+#   target_link_libraries(app PRIVATE Afferoryta::Input Afferoryta::Platform)     # 필요한 모듈만
+#   target_link_libraries(capp PRIVATE Afferoryta::C)                             # C ABI 공유 라이브러리 (C++ 모듈 불필요)
+#
+# Axiontela: 이 패키지는 Axiontela @AFFERORYTA_AXIONTELA_VERSION@ 으로 빌드됐다. 같은 버전 (EXACT) 이 CMAKE_PREFIX_PATH 에 있거나
+# 이미 연결돼 있어야 한다 (AxiontelaDependency.cmake 의 PACKAGE 모드 — lib/cmake/Afferoryta/consumer/).
+# Afferoryta::C 만 쓰는 소비자도 Axiontela 패키지는 있어야 한다 (export 파일이 C++ 모듈 타깃을 함께 정의하므로) —
+# 런타임에는 afferoryta_c 하나만 필요하다 (Axiontela 는 그 안에 정적으로 들어 있다).
+
+include(CMakeFindDependencyMacro)
+if(NOT TARGET Axiontela::Base)
+    find_dependency(Axiontela @AFFERORYTA_AXIONTELA_VERSION@ EXACT CONFIG COMPONENTS @AFFERORYTA_AXIONTELA_COMPONENTS_STR@)
+endif()
+set(Afferoryta_HAVE_SERIVEXA "@AFFERORYTA_HAVE_SERIVEXA@")
+# Serivexa: SerivexaProfile 통합에만 필요하다. 없으면 그 구성 요소만 없는 것으로 본다 (다른 타깃은 그대로 쓸 수 있다)
+if(Afferoryta_HAVE_SERIVEXA AND NOT TARGET Serivexa::Json)
+    find_package(Serivexa 0.1.0 CONFIG QUIET COMPONENTS Json)
+endif()
+if(NOT TARGET Serivexa::Json)
+    set(Afferoryta_HAVE_SERIVEXA "")
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/AfferorytaTargets.cmake")
+
+set(Afferoryta_MODULES "@AFFERORYTA_INSTALLED_MODULES@")
+set(Afferoryta_HAVE_C "@AFFERORYTA_HAVE_C@")
+set(Afferoryta_GIT_COMMIT "@AFFERORYTA_GIT_COMMIT@")
+set(Afferoryta_AXIONTELA_VERSION "@AFFERORYTA_AXIONTELA_VERSION@")
+set(Afferoryta_MSVC_STATIC_RUNTIME "@AFFERORYTA_MSVC_STATIC_RUNTIME@")
+
+foreach(_afferoryta_component IN LISTS Afferoryta_FIND_COMPONENTS)
+    if(_afferoryta_component IN_LIST Afferoryta_MODULES
+       OR (_afferoryta_component STREQUAL "C" AND Afferoryta_HAVE_C)
+       OR (_afferoryta_component STREQUAL "SerivexaProfile" AND Afferoryta_HAVE_SERIVEXA)
+       OR (_afferoryta_component MATCHES "^(Glfw|Sdl3)$" AND TARGET Afferoryta::${_afferoryta_component}))
+        set(Afferoryta_${_afferoryta_component}_FOUND TRUE)
+    else()
+        set(Afferoryta_${_afferoryta_component}_FOUND FALSE)
+        if(Afferoryta_FIND_REQUIRED_${_afferoryta_component})
+            set(Afferoryta_NOT_FOUND_MESSAGE "Afferoryta component '${_afferoryta_component}' is not in this package (modules: ${Afferoryta_MODULES})")
+        endif()
+    endif()
+endforeach()
+
+check_required_components(Afferoryta)
