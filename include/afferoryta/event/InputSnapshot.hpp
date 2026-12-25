@@ -27,6 +27,7 @@ namespace afferoryta::inline AFFERORYTA_ABI_NAMESPACE {
 
 struct InputSnapshot {
     u64 index = 0;              // 프레임 번호 또는 틱 번호
+    u64 version = 0;            // 단조 증가하는 스냅샷 게시 버전 (멀티스레드 리더 변경 감지용)
     Timestamp start = 0;        // 구간 시작 (포함하지 않음)
     Timestamp end = 0;          // 구간 끝 (포함)
     KeyboardState keyboard;
@@ -36,6 +37,7 @@ struct InputSnapshot {
     PenState pen;
     WindowId focusWindow;       // 포커스를 가진 등록 창 (없으면 0)
     bool hasFocus = true;
+    bool isTick = false;        // true = 고정 틱 스냅샷, false = 프레임 스냅샷
     u64 firstSequence = 0;      // 이 구간에 적용된 첫 이벤트 (없으면 0)
     u64 lastSequence = 0;       // 마지막으로 적용된 이벤트 (누적)
     u32 eventCount = 0;

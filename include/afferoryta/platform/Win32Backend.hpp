@@ -37,8 +37,11 @@ struct Win32MessageResult {
 
 struct Win32BackendOptions {
     bool rawMouse = true;              // 상대 마우스 (MouseRawMotion) · 다중 마우스 식별
+    bool rawKeyboardDeviceId = true;   // Raw Input 으로 다중 키보드 장치 ID 추적 (중복 키 이벤트 생성 안 함)
     bool deviceNotifications = true;   // 키보드 · 마우스 연결/해제 (RIDEV_DEVNOTIFY)
-    bool xinput = true;                // 게임패드
+    bool xinput = true;                // XInput 게임패드 (GameInput 미지원 시 자동 폴백)
+    bool enableGameInput = true;       // Microsoft GameInput (GameInput.dll 동적 로드 시도)
+    bool enableCursorCapture = true;   // 마우스 버튼 누름 중 SetCapture/ReleaseCapture 로 창 밖 버튼 뗌 유실 방지
     bool pointerInput = true;          // WM_POINTER 터치 · 펜 (처리하면 마우스 흉내 메시지가 생기지 않는다)
     bool imeInlineComposition = true;  // 조합 문자열을 앱이 그린다 (시스템 조합 창 숨김). 후보 창은 시스템이 그린다
     bool subclassWindows = false;      // registerWindow 때 창 프로시저를 자동으로 가로챈다
@@ -52,6 +55,10 @@ public:
 
     [[nodiscard]] std::string_view name() const noexcept override { return "win32"; }
     [[nodiscard]] CapabilitySet capabilities() const noexcept override;
+    [[nodiscard]] bool isNativeBackend() const noexcept override { return true; }
+    [[nodiscard]] BackendPermissionState permissionState() const noexcept override { return BackendPermissionState::NotRequired; }
+    [[nodiscard]] std::string_view diagnosticMessage() const noexcept override;
+    [[nodiscard]] bool isGameInputAvailable() const noexcept;
     Status attach(InputSystem& system) override;
     void detach() override;
     void poll(Timestamp now) override;

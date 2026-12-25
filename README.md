@@ -3,10 +3,10 @@
 **Afferoryta**(Afferent + -oryta)는 크로스 플랫폼 입력 SDK입니다. 입력 장치가 보내는 신호를 모으고 정규화해서 애플리케이션에 전달합니다.
 특정 엔진이나 애플리케이션에 묶여 있지 않으며, 게임 클라이언트(Sandbox), GUI 프레임워크(Genesyra), Graphics SDK 애플리케이션, Nova 언어, 데스크톱 및 시뮬레이션 프로그램에서 함께 쓰도록 만들었습니다.
 
-- C++23 · CMake ≥ 3.28 · 네임스페이스 `afferoryta` (ABI 인라인 네임스페이스 `abi_v0_1`)
-- 우산 타깃 `Afferoryta::Afferoryta`, 모듈 타깃 `Afferoryta::<Module>`, C ABI 공유 라이브러리 `Afferoryta::C`
-- 필수 의존성은 **Axiontela 0.1.0** 하나입니다. Serivexa, SDL3, GLFW는 선택 통합입니다.
-- 상태: **0.1.0 (개발 중)**. 플랫폼별 지원 현황은 [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md)에 있으며, 구현되지 않은 항목도 그 문서에 그대로 적어 두었습니다.
+- C++23 · CMake ≥ 3.28 · 네임스페이스 `afferoryta` (ABI 인라인 네임스페이스 `abi_v0_2`)
+- 우산 타깃 `Afferoryta::Afferoryta`, 모듈 타깃 `Afferoryta::<Module>`, C ABI 공유 라이브러리 `Afferoryta::C` (C API v2)
+- 필수 의존성은 **Axiontela 0.1.0** (실제 배포된 최신 안정 패키지; Axiontela 0.3.0 소스 호환 검증 완료, 공식 0.3.x 릴리스 대기 중)입니다. Serivexa, SDL3, GLFW는 선택 통합입니다.
+- 상태: **0.2.0 (개발 중)**. 플랫폼별 지원 현황과 릴리스 차단 요소는 [docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md)와 [ROADMAP.md](ROADMAP.md)에 그대로 적어 두었습니다.
 
 ## 빠른 시작
 
@@ -62,7 +62,7 @@ Linux와 macOS에서는 `cmake --preset linux-gcc` 또는 `cmake --preset macos-
 ## 바이너리 패키지로 사용
 
 ```cmake
-find_package(Afferoryta 0.1 CONFIG REQUIRED)
+find_package(Afferoryta 0.2 CONFIG REQUIRED)
 target_link_libraries(Application PRIVATE Afferoryta::Afferoryta)
 ```
 
@@ -81,6 +81,7 @@ target_link_libraries(Application PRIVATE Afferoryta::Afferoryta)
 | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | 측정 환경과 실측 결과 |
 | [docs/MANUAL_VERIFICATION.md](docs/MANUAL_VERIFICATION.md) | 실제 장치가 필요한 수동 검증 절차 |
 | [docs/SDK_ANALYSIS.md](docs/SDK_ANALYSIS.md) | 기존 SDK와 Sandbox 입력 코드 분석, 재사용 및 중복 제거 대상 |
+| [docs/MIGRATION_0_1_TO_0_2.md](docs/MIGRATION_0_1_TO_0_2.md) | 0.1 → 0.2 마이그레이션 가이드 |
 | [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) | 단계별 계획과 변경 내역 |
 
 ## 라이선스

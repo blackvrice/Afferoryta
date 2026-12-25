@@ -16,6 +16,7 @@ InputSystem::InputSystem(InputSystemConfig config)
       m_tick(m_config.snapshot) {
     m_pending.reserve(m_config.pendingReserve);
     m_frameEvents.reserve(m_config.pendingReserve);
+    m_tick.mutableSnapshot().isTick = true;
     if (m_config.actionUpdate == ActionUpdateMode::Tick) {
         enableTicks();
     }
@@ -153,6 +154,10 @@ WindowId InputSystem::findWindow(const void* nativeHandle) const noexcept {
 // --- 받기 ---
 
 u64 InputSystem::post(const InputEvent& e) { return m_queue.push(e); }
+
+u64 InputSystem::postBatch(std::span<const InputEvent> events, usize* outQueued) {
+    return m_queue.pushBatch(events, outQueued);
+}
 
 u64 InputSystem::postText(EventType type, std::string_view utf8, WindowId window, Timestamp t, i16 cursor, u16 targetStart,
                           u16 targetLength) {
@@ -305,14 +310,23 @@ void InputSystem::processNew(InputEvent& e) {
 }
 
 void InputSystem::update(Timestamp frameEnd) {
+    const bool diag = m_config.enableDiagnostics;
+    const Timestamp tUpdateStart = diag ? monotonicNow() : 0;
     if (frameEnd == 0) {
         frameEnd = now();
     }
     if (m_backend) {
+        const Timestamp tPollStart = diag ? monotonicNow() : 0;
         m_backend->poll(frameEnd);
+        if (diag) {
+            m_stats.lastPollTimeNs = elapsed(tPollStart, monotonicNow());
+        }
+    } else if (diag) {
+        m_stats.lastPollTimeNs = 0;
     }
     m_haptics.update(frameEnd);
 
+    const Timestamp tSnapStart = diag ? monotonicNow() : 0;
     m_queue.swapOut(m_front);
     const bool overflowed = m_front.takeOverflowed();
     m_front.drain([&](const InputEvent& e) { m_pending.push_back(e); });
@@ -320,6 +334,7 @@ void InputSystem::update(Timestamp frameEnd) {
 
     m_prevFrame = m_frame.snapshot();
     m_frame.beginInterval(++m_frameIndex, m_lastFrameEnd);
+    m_frame.mutableSnapshot().isTick = false;
     m_text.beginFrame();
     m_frameEvents.clear();
     if (overflowed) {
@@ -339,18 +354,30 @@ void InputSystem::update(Timestamp frameEnd) {
     }
     m_frame.endInterval(std::max(frameEnd, m_frame.snapshot().end));
     m_lastFrameEnd = m_frame.snapshot().end;
+    m_publishedFrame.publish(m_frame.snapshot());
+    if (diag) {
+        m_stats.lastSnapshotTimeNs = elapsed(tSnapStart, monotonicNow());
+    }
 
     if (m_config.actionUpdate == ActionUpdateMode::Frame) {
+        const Timestamp tActStart = diag ? monotonicNow() : 0;
         m_contexts.setFocusWindow(m_focus);
         m_contexts.update(m_frame.snapshot());
+        if (diag) {
+            m_stats.lastActionEvalTimeNs = elapsed(tActStart, monotonicNow());
+        }
     }
     compact();
+    if (diag) {
+        m_stats.lastUpdateTimeNs = elapsed(tUpdateStart, monotonicNow());
+    }
 }
 
 const InputSnapshot& InputSystem::consumeTick(Timestamp tickEnd) {
     enableTicks(); // 처음 부르면 지금부터 (그 전 이벤트는 이미 버렸다 — 미리 켜려면 enableTicks)
     m_prevTick = m_tick.snapshot();
     m_tick.beginInterval(++m_tickIndex, m_lastTickEnd);
+    m_tick.mutableSnapshot().isTick = true;
     if (m_tickOverflowPending) {
         m_tick.markOverflowed(tickEnd);
         m_tickOverflowPending = false;
@@ -367,9 +394,15 @@ const InputSnapshot& InputSystem::consumeTick(Timestamp tickEnd) {
     }
     m_tick.endInterval(tickEnd);
     m_lastTickEnd = tickEnd;
+    m_publishedTick.publish(m_tick.snapshot());
     if (m_config.actionUpdate == ActionUpdateMode::Tick) {
+        const bool diag = m_config.enableDiagnostics;
+        const Timestamp tActStart = diag ? monotonicNow() : 0;
         m_contexts.setFocusWindow(m_focus);
         m_contexts.update(m_tick.snapshot());
+        if (diag) {
+            m_stats.lastActionEvalTimeNs = elapsed(tActStart, monotonicNow());
+        }
     }
     compact();
     return m_tick.snapshot();
@@ -398,6 +431,8 @@ void InputSystem::releaseAll() {
     const Timestamp t = now();
     m_frame.releaseAll(t);
     m_tick.releaseAll(t);
+    m_publishedFrame.publish(m_frame.snapshot());
+    m_publishedTick.publish(m_tick.snapshot());
     m_contexts.releaseAll(t);
     m_haptics.stopAll();
 }
@@ -480,6 +515,11 @@ CursorMode InputSystem::cursorMode(WindowId id) const noexcept {
 InputSystemStats InputSystem::stats() const {
     InputSystemStats s = m_stats;
     s.queue = m_queue.stats();
+    s.queueCapacity = m_queue.capacity();
+    s.queueUsage = m_queue.pending();
+    s.deviceCount = m_devices.count();
+    s.estimatedMemoryBytes = sizeof(InputSystem) + (s.queueCapacity + m_front.capacity()) * sizeof(InputEvent) +
+                             (m_pending.capacity() + m_frameEvents.capacity()) * sizeof(InputEvent);
     return s;
 }
 

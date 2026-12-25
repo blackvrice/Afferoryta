@@ -51,7 +51,7 @@ jobs:
         if: runner.os == 'Windows'
       - name: Install toolchain (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ninja-build g++-14 clang-19
+        run: sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ninja-build g++-14 clang-19 pkg-config libwayland-dev libxkbcommon-dev libx11-dev libxi-dev libudev-dev
       - name: Install Ninja (macOS)
         if: runner.os == 'macOS'
         run: brew install ninja

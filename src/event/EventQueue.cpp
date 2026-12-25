@@ -18,6 +18,10 @@ bool coalesceEvents(InputEvent& into, const InputEvent& next) noexcept {
     case EventType::MouseRawMotion:
         into.payload.mouseRaw.delta += next.payload.mouseRaw.delta;
         break;
+    case EventType::MouseWheel:
+        into.payload.wheel.delta += next.payload.wheel.delta;
+        into.payload.wheel.position = next.payload.wheel.position;
+        break;
     case EventType::GamepadAxis:
         if (into.payload.gamepadAxis.slot != next.payload.gamepadAxis.slot ||
             into.payload.gamepadAxis.axis != next.payload.gamepadAxis.axis) {
@@ -56,7 +60,7 @@ void EventQueue::pushUnchecked(const InputEvent& e) noexcept {
 }
 
 bool EventQueue::tryCoalesce(const InputEvent& e) noexcept {
-    if (m_size == 0 || !isLossyEvent(e.type)) {
+    if (m_size == 0) {
         return false;
     }
     InputEvent& back = m_buffer[wrap(m_head + m_size - 1)];
@@ -163,6 +167,39 @@ u64 ConcurrentEventQueue::push(InputEvent e) {
     return e.sequence;
 }
 
+u64 ConcurrentEventQueue::pushBatch(std::span<const InputEvent> events, usize* outQueued) {
+    if (outQueued != nullptr) {
+        *outQueued = 0;
+    }
+    if (events.empty()) {
+        return 0;
+    }
+    std::lock_guard lock(m_mutex);
+    u64 lastSeq = 0;
+    usize queued = 0;
+    Timestamp cachedNow = 0;
+    for (InputEvent e : events) {
+        if (e.timestamp == 0) {
+            if (cachedNow == 0) {
+                cachedNow = m_clock != nullptr ? m_clock(m_clockUser) : monotonicNow();
+            }
+            e.timestamp = cachedNow;
+        }
+        e.sequence = m_sequence + 1;
+        const PushResult r = m_back.push(e);
+        if (r == PushResult::DroppedLossy || r == PushResult::DroppedCritical) {
+            continue;
+        }
+        ++m_sequence;
+        lastSeq = e.sequence;
+        ++queued;
+    }
+    if (outQueued != nullptr) {
+        *outQueued = queued;
+    }
+    return lastSeq;
+}
+
 void ConcurrentEventQueue::swapOut(EventQueue& front) {
     front.clear();
     (void)front.takeOverflowed();
@@ -184,6 +221,11 @@ u64 ConcurrentEventQueue::lastSequence() const {
 usize ConcurrentEventQueue::pending() const {
     std::lock_guard lock(m_mutex);
     return m_back.size();
+}
+
+usize ConcurrentEventQueue::capacity() const {
+    std::lock_guard lock(m_mutex);
+    return m_back.capacity();
 }
 
 void ConcurrentEventQueue::setClock(ClockFn fn, void* user) noexcept {

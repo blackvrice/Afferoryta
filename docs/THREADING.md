@@ -4,11 +4,13 @@
 
 | 동작 | 호출할 수 있는 스레드 |
 |---|---|
-| `InputSystem::post`, `postText`, `connectDevice`/`disconnectDevice`(백엔드나 가상 장치 경유) | **아무 스레드**(내부 뮤텍스 하나) |
-| `update`, `consumeTick`, 스냅샷 조회, `contexts()`, `events().subscribe`, 창 등록, 텍스트 입력, 커서 모드, `releaseAll` | **입력 스레드 하나**(보통 메인 또는 창 스레드). 동기화하지 않습니다 |
+| `InputSystem::post`, `postBatch`, `postText`, `connectDevice`/`disconnectDevice`(백엔드나 가상 장치 경유) | **아무 스레드**(내부 뮤텍스 하나; `postBatch`는 배치당 락 1회) |
+| `readFrameSnapshot`, `readFrameSnapshotIfNewer`, `frameSnapshotVersion`, `readTickSnapshot`, `readTickSnapshotIfNewer`, `tickSnapshotVersion` | **아무 스레드 (다중 리더 동시 안전)** — `ImmutableSnapshotBuffer` (4-슬롯 + 슬롯별 `shared_mutex`, 힙 할당 0, TSan 안전) |
+| `update`, `consumeTick`, `frame()`/`tick()` 직접 참조, `contexts()`, `events().subscribe`, 창 등록, 텍스트 입력, 커서 모드, `releaseAll` | **입력 스레드 하나**(보통 메인 또는 창 스레드). 쓰기 동기화하지 않습니다 |
 | `Win32Backend::handleMessage` | 창을 만든 스레드(Win32 규칙). 내부에서 `post`를 부릅니다 |
+| `CocoaBackend::handleNSEvent` / `registerWindow` / `setCursorMode` | macOS 메인 스레드(AppKit 규칙) |
 | 구독 콜백(`EventHandler`) | `update` 안에서, 입력 스레드에서 차례대로 호출됩니다 |
-| C ABI | 위와 같습니다. `afferoryta_post_event`만 아무 스레드에서 호출할 수 있고, 나머지는 컨텍스트를 만든 스레드에서 호출해야 합니다 |
+| C ABI | `afferoryta_post_event`, `afferoryta_post_events_batch`, `afferoryta_snapshot_read`, `afferoryta_snapshot_version`은 아무 스레드에서 호출 가능. 나머지는 컨텍스트를 만든 스레드에서 호출합니다 |
 
 Afferoryta는 자체 스레드를 만들지 않습니다. 따라서 `update` 호출과 호출 사이에는 CPU를 전혀 쓰지 않습니다(유휴 비용은 docs/BENCHMARKS.md 참고).
 

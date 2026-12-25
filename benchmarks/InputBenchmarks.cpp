@@ -11,6 +11,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <afferoryta/action/ActionFrame.hpp>
@@ -387,6 +388,82 @@ void memoryFootprint() {
     row("Memory (heap at construction)", b);
 }
 
+void benchBatchAndMultiProducer() {
+    const int n = g_quick ? 40'000 : 200'000;
+    ConcurrentEventQueue cq({.capacity = 4096, .maxCapacity = 1u << 20, .overflow = OverflowPolicy::DropNewest,
+                             .coalesce = CoalescePolicy::Always});
+    std::array<InputEvent, 32> batch{};
+    for (auto& e : batch) {
+        e = makeMouseRaw({1.f, -1.f}, 100);
+    }
+    const auto t0 = Clock::now();
+    const int batches = n / 32;
+    for (int i = 0; i < batches; ++i) {
+        cq.pushBatch(batch);
+    }
+    const double batchNs = nsSince(t0);
+    char b[128];
+    std::snprintf(b, sizeof b, "%.1f ns/event (%.1f M events/s)", batchNs / (batches * 32),
+                  (batches * 32) / (batchNs * 1e-9) / 1e6);
+    row("ConcurrentEventQueue pushBatch (32 events/call)", b, "single lock per 32 events");
+
+    // 4-thread concurrent producer contention
+    const int perThread = g_quick ? 10'000 : 50'000;
+    ConcurrentEventQueue cqSingle({.capacity = 4096, .coalesce = CoalescePolicy::Always});
+    const auto t1 = Clock::now();
+    {
+        std::vector<std::thread> threads;
+        for (int t = 0; t < 4; ++t) {
+            threads.emplace_back([&] {
+                for (int i = 0; i < perThread; ++i) {
+                    cqSingle.push(makeMouseRaw({1.f, 0.f}, 100));
+                }
+            });
+        }
+        for (auto& th : threads) th.join();
+    }
+    const double mtSingleNs = nsSince(t1);
+    std::snprintf(b, sizeof b, "%.1f ns/event (%.2f M events/s)", mtSingleNs / (perThread * 4),
+                  (perThread * 4) / (mtSingleNs * 1e-9) / 1e6);
+    row("4-thread contention: push() (single)", b, "mutex contention, 4 producers");
+
+    ConcurrentEventQueue cqBatch({.capacity = 4096, .coalesce = CoalescePolicy::Always});
+    const auto t2 = Clock::now();
+    {
+        std::vector<std::thread> threads;
+        for (int t = 0; t < 4; ++t) {
+            threads.emplace_back([&] {
+                std::array<InputEvent, 16> local{};
+                for (auto& e : local) e = makeMouseRaw({1.f, 0.f}, 100);
+                for (int i = 0; i < perThread / 16; ++i) {
+                    cqBatch.pushBatch(local);
+                }
+            });
+        }
+        for (auto& th : threads) th.join();
+    }
+    const double mtBatchNs = nsSince(t2);
+    const int totalBatch = (perThread / 16) * 16 * 4;
+    std::snprintf(b, sizeof b, "%.1f ns/event (%.2f M events/s)", mtBatchNs / totalBatch,
+                  totalBatch / (mtBatchNs * 1e-9) / 1e6);
+    row("4-thread contention: pushBatch(16)", b, "4 producers, 16 events/batch");
+}
+
+void benchSnapshotRead() {
+    Bench bch;
+    bch.input.update(bch.clock.advance(milliseconds(16)));
+    const int iters = g_quick ? 10'000 : 100'000;
+    InputSnapshot out;
+    const auto t0 = Clock::now();
+    for (int i = 0; i < iters; ++i) {
+        (void)bch.input.readFrameSnapshot(out);
+    }
+    const double ns = nsSince(t0);
+    char b[128];
+    std::snprintf(b, sizeof b, "%.1f ns/read (%.1f M reads/s)", ns / iters, iters / (ns * 1e-9) / 1e6);
+    row("ImmutableSnapshotBuffer::read() (~4.1 KiB)", b, "thread-safe shared_lock copy, 0 allocs");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -403,8 +480,11 @@ int main(int argc, char** argv) {
     std::printf("Afferoryta %s benchmarks — %s%s\n\n", AFFERORYTA_VERSION_STRING, config, g_quick ? " — quick" : "");
     std::printf("| Benchmark | Result | Notes |\n|---|---|---|\n");
     benchQueue();
+    benchBatchAndMultiProducer();
+    benchSnapshotRead();
     benchThroughput();
     benchMouseRate(1000, "1,000 Hz mouse (raw + move), 60 Hz frames");
+    benchMouseRate(4000, "4,000 Hz mouse (raw + move), 60 Hz frames");
     benchMouseRate(8000, "8,000 Hz mouse stress (raw + move), 60 Hz frames");
     benchGamepads();
     benchActions();

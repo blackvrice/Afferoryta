@@ -23,6 +23,15 @@ class InputSystem;
 
 enum class NativeWindowKind : u8 { None = 0, Win32, X11, Wayland, Cocoa, Sdl, Glfw, Other };
 
+// 운영체제 입력 권한 상태 (macOS Input Monitoring/Accessibility, Linux evdev 접근 권한 등)
+enum class BackendPermissionState : u8 {
+    Unknown = 0,
+    NotRequired,
+    Granted,
+    Denied,
+    Restricted,
+};
+
 struct NativeWindow {
     NativeWindowKind kind = NativeWindowKind::None;
     void* handle = nullptr;  // HWND · X11 Window (정수를 포인터로) · wl_surface* · NSWindow* · SDL_Window* · GLFWwindow*
@@ -36,6 +45,12 @@ public:
     [[nodiscard]] virtual std::string_view name() const noexcept = 0;
     // 이 백엔드가 실제로 구현한 기능 (스텁 · 미구현은 넣지 않는다)
     [[nodiscard]] virtual CapabilitySet capabilities() const noexcept = 0;
+    // 실제 OS 네이티브 백엔드 여부 (Headless 나 테스트용 스텁은 false)
+    [[nodiscard]] virtual bool isNativeBackend() const noexcept { return false; }
+    // OS 권한 상태 조회
+    [[nodiscard]] virtual BackendPermissionState permissionState() const noexcept { return BackendPermissionState::NotRequired; }
+    // 백엔드 초기화 · 폴백 · 장치 제한 등에 대한 진단 메시지
+    [[nodiscard]] virtual std::string_view diagnosticMessage() const noexcept { return {}; }
 
     // InputSystem::setBackend 가 부른다. 장치 등록 (connectDevice) 은 여기서 하거나 poll 에서 한다.
     virtual Status attach(InputSystem& system) {

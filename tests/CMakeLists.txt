@@ -10,7 +10,8 @@ set(_unit_sources
     unit/DeviceStateTests.cpp
     unit/TextInputTests.cpp
     unit/ActionTests.cpp
-    unit/RecordingTests.cpp)
+    unit/RecordingTests.cpp
+    unit/UpgradeV02Tests.cpp)
 if(TARGET AfferorytaGlfw)
     list(APPEND _unit_sources integration/GlfwAdapterTests.cpp)
 endif()

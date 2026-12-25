@@ -5,6 +5,7 @@ namespace afferoryta::inline AFFERORYTA_ABI_NAMESPACE {
 void SnapshotBuilder::beginInterval(u64 index, Timestamp start) noexcept {
     InputSnapshot& s = m_snapshot;
     s.index = index;
+    ++s.version;
     s.start = start;
     s.end = start;
     s.keyboard.beginInterval();

@@ -1,8 +1,8 @@
 @PACKAGE_INIT@
 
 # Afferoryta 패키지 설정.
-#   find_package(Afferoryta 0.1 CONFIG REQUIRED)                                  # 모든 모듈
-#   find_package(Afferoryta 0.1 CONFIG REQUIRED COMPONENTS Action Context C)      # 특정 모듈 · C ABI 가 있는지 확인
+#   find_package(Afferoryta 0.2 CONFIG REQUIRED)                                  # 모든 모듈
+#   find_package(Afferoryta 0.2 CONFIG REQUIRED COMPONENTS Action Context C)      # 특정 모듈 · C ABI 가 있는지 확인
 #   target_link_libraries(app PRIVATE Afferoryta::Afferoryta)                     # 우산 타깃 (켜진 모든 모듈)
 #   target_link_libraries(app PRIVATE Afferoryta::Input Afferoryta::Platform)     # 필요한 모듈만
 #   target_link_libraries(capp PRIVATE Afferoryta::C)                             # C ABI 공유 라이브러리 (C++ 모듈 불필요)
@@ -19,7 +19,7 @@ endif()
 set(Afferoryta_HAVE_SERIVEXA "@AFFERORYTA_HAVE_SERIVEXA@")
 # Serivexa: SerivexaProfile 통합에만 필요하다. 없으면 그 구성 요소만 없는 것으로 본다 (다른 타깃은 그대로 쓸 수 있다)
 if(Afferoryta_HAVE_SERIVEXA AND NOT TARGET Serivexa::Json)
-    find_package(Serivexa 0.1.0 CONFIG QUIET COMPONENTS Json)
+    find_package(Serivexa 0.2.0 CONFIG QUIET COMPONENTS Json)
 endif()
 if(NOT TARGET Serivexa::Json)
     set(Afferoryta_HAVE_SERIVEXA "")

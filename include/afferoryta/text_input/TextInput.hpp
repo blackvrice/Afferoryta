@@ -33,6 +33,21 @@ struct CompositionState {
     bool active = false;
 };
 
+struct TextSelectionRange {
+    usize start = 0; // UTF-8 바이트 오프셋
+    usize end = 0;   // start == end 이면 선택 없음 (캐럿 위치)
+    [[nodiscard]] constexpr bool empty() const noexcept { return start == end; }
+};
+
+// 클립보드 연동 인터페이스 (Interforyta · 데스크톱 애플리케이션이 구현해 연결)
+class ClipboardProvider {
+public:
+    virtual ~ClipboardProvider() = default;
+    [[nodiscard]] virtual Result<std::string> getText() const = 0;
+    virtual Status setText(std::string_view utf8) = 0;
+    [[nodiscard]] virtual bool hasText() const noexcept { return false; }
+};
+
 class TextInputClient {
 public:
     virtual ~TextInputClient() = default;
@@ -42,6 +57,8 @@ public:
     virtual void cancelComposition() = 0;
     // IME 후보 창을 둘 캐럿 사각형 (창 논리 좌표). 모르면 빈 사각형.
     [[nodiscard]] virtual Rect caretRect() const { return {}; }
+    // 현재 텍스트 선택 범위 (UTF-8 바이트 오프셋). 기본은 빈 범위.
+    [[nodiscard]] virtual TextSelectionRange selectionRange() const { return {}; }
 };
 
 // 텍스트 · 조합 이벤트 → 클라이언트 호출. 조각 (kFlagTextMore) 을 합친다. 이 갱신의 확정 문자열을 모은다.

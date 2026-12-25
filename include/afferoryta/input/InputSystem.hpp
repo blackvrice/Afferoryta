@@ -24,6 +24,7 @@
 // 할당: 등록 · 구독 · 큐 증가 (Grow) · 텍스트 조각 합치기에서만. 평상시 update 는 할당이 없다 (보류 목록은 예약해 둔다).
 
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,7 @@
 #include <afferoryta/event/ConcurrentEventQueue.hpp>
 #include <afferoryta/event/EventDispatcher.hpp>
 #include <afferoryta/event/InputSnapshot.hpp>
+#include <afferoryta/event/SnapshotBuffer.hpp>
 #include <afferoryta/gamepad/GamepadMapping.hpp>
 #include <afferoryta/haptic/Haptic.hpp>
 #include <afferoryta/input/InputBackend.hpp>
@@ -53,6 +55,8 @@ struct InputSystemConfig {
     bool textInputBlocksKeys = true;
     KeySet textInputPassKeys = defaultTextPassKeys();
     usize pendingReserve = 4096;
+    // false 로 설정하면 update/poll/action 타이밍 계측 오버헤드를 생략한다
+    bool enableDiagnostics = true;
 
     [[nodiscard]] static KeySet defaultTextPassKeys() noexcept {
         KeySet s;
@@ -78,11 +82,19 @@ struct WindowInfo {
 
 struct InputSystemStats {
     EventQueueStats queue{};
-    u64 processed = 0;       // 구독자 · 프레임 스냅샷까지 간 이벤트
-    u64 consumed = 0;        // 구독자가 소비한 이벤트
-    u64 tickApplied = 0;     // 틱 스냅샷에 적용한 이벤트
-    u64 overflowResets = 0;  // 큐 넘침으로 입력을 모두 뗀 횟수
+    u64 processed = 0;            // 구독자 · 프레임 스냅샷까지 간 이벤트
+    u64 consumed = 0;             // 구독자가 소비한 이벤트
+    u64 tickApplied = 0;          // 틱 스냅샷에 적용한 이벤트
+    u64 overflowResets = 0;       // 큐 넘침으로 입력을 모두 뗀 횟수
     usize pendingHighWater = 0;
+    usize queueCapacity = 0;      // 현재 이벤트 큐 용량 (이벤트 수)
+    usize queueUsage = 0;         // 현재 큐에 대기 중인 이벤트 수
+    usize deviceCount = 0;        // 현재 연결된 장치 수
+    usize estimatedMemoryBytes = 0; // InputSystem 주요 내부 버퍼 추정 메모리 (바이트)
+    Duration lastPollTimeNs = 0;        // 마지막 백엔드 poll() 소요 시간 (ns)
+    Duration lastUpdateTimeNs = 0;      // 마지막 update() 전체 소요 시간 (ns)
+    Duration lastSnapshotTimeNs = 0;    // 마지막 스냅샷 구축 + 게시 소요 시간 (ns)
+    Duration lastActionEvalTimeNs = 0;  // 마지막 액션/컨텍스트 평가 소요 시간 (ns)
 };
 
 class InputSystem {
@@ -109,6 +121,8 @@ public:
     // --- 이벤트 받기 (아무 스레드) ---
     // 반환: 붙은 sequence (버려지면 0). timestamp 가 0 이면 지금 시각 (setClock).
     u64 post(const InputEvent& e);
+    // 여러 이벤트를 단일 락으로 한 번에 제출한다 (고빈도 마우스 · 다중 생산자 경합 절감).
+    u64 postBatch(std::span<const InputEvent> events, usize* outQueued = nullptr);
     // 텍스트 · 조합 문자열을 조각 이벤트로 나눠 보낸다. 반환: 마지막 sequence
     u64 postText(EventType type, std::string_view utf8, WindowId window, Timestamp t = 0, i16 cursor = -1,
                  u16 targetStart = 0, u16 targetLength = 0);
@@ -137,6 +151,18 @@ public:
     [[nodiscard]] const InputSnapshot& previousTick() const noexcept { return m_prevTick; }
     [[nodiscard]] u64 frameIndex() const noexcept { return m_frameIndex; }
     [[nodiscard]] u64 tickIndex() const noexcept { return m_tickIndex; }
+    // --- 멀티스레드 읽기 안전 스냅샷 조회 (아무 스레드: 렌더 · 시뮬레이션 · UI 스레드) ---
+    // update() / consumeTick() 이 게시한 최신 불변 스냅샷을 힙 할당 없이 복사한다.
+    u64 readFrameSnapshot(InputSnapshot& out) const noexcept { return m_publishedFrame.read(out); }
+    [[nodiscard]] bool readFrameSnapshotIfNewer(u64 lastSeenVersion, InputSnapshot& out) const noexcept {
+        return m_publishedFrame.readIfNewer(lastSeenVersion, out);
+    }
+    [[nodiscard]] u64 frameSnapshotVersion() const noexcept { return m_publishedFrame.version(); }
+    u64 readTickSnapshot(InputSnapshot& out) const noexcept { return m_publishedTick.read(out); }
+    [[nodiscard]] bool readTickSnapshotIfNewer(u64 lastSeenVersion, InputSnapshot& out) const noexcept {
+        return m_publishedTick.readIfNewer(lastSeenVersion, out);
+    }
+    [[nodiscard]] u64 tickSnapshotVersion() const noexcept { return m_publishedTick.version(); }
     // 모든 입력을 뗀다 (애플리케이션이 일시 정지 · 장면 전환할 때)
     void releaseAll();
 
@@ -191,6 +217,8 @@ private:
     SnapshotBuilder m_tick;
     InputSnapshot m_prevFrame;
     InputSnapshot m_prevTick;
+    ImmutableSnapshotBuffer m_publishedFrame;
+    ImmutableSnapshotBuffer m_publishedTick;
     u64 m_frameIndex = 0;
     u64 m_tickIndex = 0;
     Timestamp m_lastFrameEnd = 0;

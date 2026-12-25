@@ -12,10 +12,16 @@
 // 스레드 안전: push · stats 는 어느 스레드에서나. swapOut 은 한 소비자 스레드에서만.
 
 #include <mutex>
+#include <span>
 
 #include <afferoryta/event/EventQueue.hpp>
 
 namespace afferoryta::inline AFFERORYTA_ABI_NAMESPACE {
+
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4324) // alignas(64) 캐시 라인 패딩은 의도적 (False Sharing 방지)
+#endif
 
 class ConcurrentEventQueue {
 public:
@@ -23,21 +29,30 @@ public:
 
     // timestamp 가 0 이면 지금 시각을 넣는다. 반환: 붙인 sequence (버려졌으면 0)
     u64 push(InputEvent e);
+    // 여러 이벤트를 단일 락 획득으로 한 번에 넣는다 (고빈도 마우스 · 다중 생산자 경합 절감).
+    // 반환: 마지막으로 붙인 sequence (모두 버려졌거나 비어 있으면 0). outQueued 에 실제 적재/합치기 수를 기록한다.
+    u64 pushBatch(std::span<const InputEvent> events, usize* outQueued = nullptr);
     // 쌓인 이벤트를 front 로 옮긴다 (front 는 비어 있어야 한다 — 비어 있지 않으면 먼저 비운다).
     void swapOut(EventQueue& front);
     [[nodiscard]] EventQueueStats stats() const;
     [[nodiscard]] u64 lastSequence() const;
     [[nodiscard]] usize pending() const;
+    [[nodiscard]] usize capacity() const;
     // 받은 순서대로 sequence 를 붙이는 기준 시계 (테스트 · 재생: ManualClock 처럼 고정). nullptr = monotonicNow
     using ClockFn = Timestamp (*)(void* user) noexcept;
     void setClock(ClockFn fn, void* user) noexcept;
 
 private:
-    mutable std::mutex m_mutex;
+    // 캐시 라인 경계 정렬로 인접 멤버와의 False Sharing 방지
+    alignas(64) mutable std::mutex m_mutex;
     EventQueue m_back;
     u64 m_sequence = 0;
     ClockFn m_clock = nullptr;
     void* m_clockUser = nullptr;
 };
+
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
 } // namespace afferoryta

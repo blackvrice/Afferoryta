@@ -142,6 +142,47 @@ int main(void) {
     EXPECT(afferoryta_window_unregister(ctx, win) == AFFERORYTA_OK);
     EXPECT(afferoryta_win32_handle_message(ctx, NULL, 0, 0, 0, NULL, NULL) == AFFERORYTA_ERROR_UNSUPPORTED);
 
+    /* v0.2 확장 API · 입력 유효성 검증 */
+    {
+        afferoryta_backend_info bi;
+        memset(&bi, 0, sizeof bi);
+        EXPECT(afferoryta_backend_get_info(ctx, &bi) == AFFERORYTA_ERROR_INVALID_ARGUMENT); /* struct_size = 0 거부 */
+        bi.struct_size = (uint32_t)sizeof bi;
+        EXPECT(afferoryta_backend_get_info(ctx, &bi) == AFFERORYTA_OK);
+        EXPECT(strcmp(bi.name, "headless") == 0);
+        EXPECT(bi.is_native == 0);
+
+        afferoryta_snapshot_info si;
+        memset(&si, 0, sizeof si);
+        si.struct_size = (uint32_t)sizeof si;
+        EXPECT(afferoryta_snapshot_read(ctx, AFFERORYTA_SOURCE_FRAME, &si) == AFFERORYTA_OK);
+        EXPECT(si.version > 0);
+        EXPECT(afferoryta_snapshot_version(ctx, AFFERORYTA_SOURCE_FRAME) == si.version);
+        EXPECT(afferoryta_snapshot_read(ctx, 99u, &si) == AFFERORYTA_ERROR_INVALID_ARGUMENT);
+
+        afferoryta_diagnostics_info di;
+        memset(&di, 0, sizeof di);
+        di.struct_size = (uint32_t)sizeof di;
+        EXPECT(afferoryta_diagnostics_get(ctx, &di) == AFFERORYTA_OK);
+        EXPECT(di.queue_capacity >= 4096);
+        EXPECT(di.processed > 0);
+
+        afferoryta_device_info devi;
+        memset(&devi, 0, sizeof devi);
+        devi.struct_size = (uint32_t)sizeof devi;
+        EXPECT(afferoryta_device_get_info(ctx, 9999, &devi) == AFFERORYTA_ERROR_OUT_OF_RANGE);
+
+        afferoryta_event batch[2];
+        memset(batch, 0, sizeof batch);
+        batch[0].type = 4; /* MouseRawMotion */
+        batch[1].type = 4;
+        uint64_t seq = 0;
+        size_t queued = 0;
+        EXPECT(afferoryta_post_events_batch(ctx, batch, 2, &seq, &queued) == AFFERORYTA_OK);
+        EXPECT(queued == 2 && seq > 0);
+        EXPECT(afferoryta_post_events_batch(ctx, NULL, 2, &seq, &queued) == AFFERORYTA_ERROR_INVALID_ARGUMENT);
+    }
+
     afferoryta_release_all(ctx);
     afferoryta_context_destroy(ctx);
     afferoryta_context_destroy(NULL); /* 안전 */

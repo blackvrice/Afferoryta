@@ -822,4 +822,177 @@ afferoryta_result afferoryta_replay_set_speed(afferoryta_context* ctx, double sp
     });
 }
 
+afferoryta_result afferoryta_replay_seek(afferoryta_context* ctx, uint64_t offset_ns) {
+    return guard(ctx, [&] {
+        if (!ctx->replayer) {
+            return fail(ctx, AFFERORYTA_ERROR_NOT_FOUND, "no replay loaded");
+        }
+        ctx->replayer->seek(static_cast<Duration>(offset_ns));
+        return AFFERORYTA_OK;
+    });
+}
+
+afferoryta_result afferoryta_replay_set_paused(afferoryta_context* ctx, afferoryta_bool paused) {
+    return guard(ctx, [&] {
+        if (!ctx->replayer) {
+            return fail(ctx, AFFERORYTA_ERROR_NOT_FOUND, "no replay loaded");
+        }
+        if (paused) {
+            ctx->replayer->pause();
+        } else {
+            ctx->replayer->resume();
+        }
+        return AFFERORYTA_OK;
+    });
+}
+
+// --- v0.2 확장 API ---
+
+afferoryta_result afferoryta_post_events_batch(afferoryta_context* ctx, const afferoryta_event* events, size_t count,
+                                               uint64_t* out_last_sequence, size_t* out_queued) {
+    if (!ctx || (count > 0 && !events)) {
+        return AFFERORYTA_ERROR_INVALID_ARGUMENT;
+    }
+    try {
+        usize queued = 0;
+        u64 lastSeq = 0;
+        if (count > 0) {
+            // afferoryta_event 와 InputEvent 의 크기 · 배치가 동일함을 static_assert 로 보장함
+            std::vector<InputEvent> buf(count);
+            std::memcpy(buf.data(), events, count * sizeof(InputEvent));
+            lastSeq = ctx->input.postBatch(buf, &queued);
+        }
+        if (out_last_sequence) {
+            *out_last_sequence = lastSeq;
+        }
+        if (out_queued) {
+            *out_queued = queued;
+        }
+        return AFFERORYTA_OK;
+    } catch (const std::bad_alloc&) {
+        return AFFERORYTA_ERROR_OUT_OF_MEMORY;
+    } catch (...) {
+        return AFFERORYTA_ERROR_INTERNAL;
+    }
+}
+
+afferoryta_result afferoryta_backend_get_info(const afferoryta_context* ctx, afferoryta_backend_info* out_info) {
+    if (!ctx || !out_info || out_info->struct_size < sizeof(afferoryta_backend_info)) {
+        return AFFERORYTA_ERROR_INVALID_ARGUMENT;
+    }
+    const uint32_t sz = out_info->struct_size;
+    std::memset(out_info, 0, sizeof(afferoryta_backend_info));
+    out_info->struct_size = sz;
+    if (const InputBackend* b = ctx->input.backend()) {
+        out_info->is_native = b->isNativeBackend() ? 1 : 0;
+        out_info->permission_state = static_cast<uint32_t>(b->permissionState());
+        out_info->capabilities = b->capabilities().bits();
+        copyOut(b->name(), out_info->name, sizeof(out_info->name));
+        copyOut(b->diagnosticMessage(), out_info->diagnostic, sizeof(out_info->diagnostic));
+    } else {
+        copyOut("none", out_info->name, sizeof(out_info->name));
+    }
+    return AFFERORYTA_OK;
+}
+
+size_t afferoryta_device_count(const afferoryta_context* ctx) {
+    return ctx ? ctx->input.devices().count() : 0;
+}
+
+afferoryta_result afferoryta_device_get_info(const afferoryta_context* ctx, size_t index, afferoryta_device_info* out_info) {
+    if (!ctx || !out_info || out_info->struct_size < sizeof(afferoryta_device_info)) {
+        return AFFERORYTA_ERROR_INVALID_ARGUMENT;
+    }
+    try {
+        const auto list = ctx->input.devices().list();
+        if (index >= list.size()) {
+            return AFFERORYTA_ERROR_OUT_OF_RANGE;
+        }
+        const DeviceInfo* d = list[index];
+        const uint32_t sz = out_info->struct_size;
+        std::memset(out_info, 0, sizeof(afferoryta_device_info));
+        out_info->struct_size = sz;
+        out_info->id = d->id.value;
+        out_info->type = static_cast<uint32_t>(d->type);
+        out_info->vendor_id = d->vendorId;
+        out_info->product_id = d->productId;
+        out_info->capabilities = d->capabilities.bits();
+        out_info->is_virtual = d->isVirtual ? 1 : 0;
+        copyOut(d->name, out_info->name, sizeof(out_info->name));
+        copyOut(d->backend, out_info->backend, sizeof(out_info->backend));
+        return AFFERORYTA_OK;
+    } catch (...) {
+        return AFFERORYTA_ERROR_INTERNAL;
+    }
+}
+
+uint64_t afferoryta_snapshot_version(const afferoryta_context* ctx, uint32_t source) {
+    if (!ctx) {
+        return 0;
+    }
+    return source == AFFERORYTA_SOURCE_TICK ? ctx->input.tickSnapshotVersion() : ctx->input.frameSnapshotVersion();
+}
+
+afferoryta_result afferoryta_snapshot_read(const afferoryta_context* ctx, uint32_t source, afferoryta_snapshot_info* out_info) {
+    if (!ctx || !out_info || out_info->struct_size < sizeof(afferoryta_snapshot_info)) {
+        return AFFERORYTA_ERROR_INVALID_ARGUMENT;
+    }
+    if (source != AFFERORYTA_SOURCE_FRAME && source != AFFERORYTA_SOURCE_TICK) {
+        return AFFERORYTA_ERROR_INVALID_ARGUMENT;
+    }
+    InputSnapshot snap;
+    if (source == AFFERORYTA_SOURCE_TICK) {
+        ctx->input.readTickSnapshot(snap);
+    } else {
+        ctx->input.readFrameSnapshot(snap);
+    }
+    const uint32_t sz = out_info->struct_size;
+    std::memset(out_info, 0, sizeof(afferoryta_snapshot_info));
+    out_info->struct_size = sz;
+    out_info->focus_window = snap.focusWindow.value;
+    out_info->index = snap.index;
+    out_info->version = snap.version;
+    out_info->start_ns = snap.start;
+    out_info->end_ns = snap.end;
+    out_info->first_sequence = snap.firstSequence;
+    out_info->last_sequence = snap.lastSequence;
+    out_info->event_count = snap.eventCount;
+    out_info->text_event_count = snap.textEventCount;
+    out_info->has_focus = snap.hasFocus ? 1 : 0;
+    out_info->is_tick = snap.isTick ? 1 : 0;
+    out_info->overflowed = snap.overflowed ? 1 : 0;
+    return AFFERORYTA_OK;
+}
+
+afferoryta_result afferoryta_diagnostics_get(const afferoryta_context* ctx, afferoryta_diagnostics_info* out_info) {
+    if (!ctx || !out_info || out_info->struct_size < sizeof(afferoryta_diagnostics_info)) {
+        return AFFERORYTA_ERROR_INVALID_ARGUMENT;
+    }
+    try {
+        const InputSystemStats st = ctx->input.stats();
+        const uint32_t sz = out_info->struct_size;
+        std::memset(out_info, 0, sizeof(afferoryta_diagnostics_info));
+        out_info->struct_size = sz;
+        out_info->pushed = st.queue.pushed;
+        out_info->coalesced = st.queue.coalesced;
+        out_info->dropped_lossy = st.queue.droppedLossy;
+        out_info->dropped_critical = st.queue.droppedCritical;
+        out_info->processed = st.processed;
+        out_info->consumed = st.consumed;
+        out_info->tick_applied = st.tickApplied;
+        out_info->overflow_resets = st.overflowResets;
+        out_info->queue_capacity = st.queueCapacity;
+        out_info->queue_usage = st.queueUsage;
+        out_info->device_count = st.deviceCount;
+        out_info->estimated_memory_bytes = st.estimatedMemoryBytes;
+        out_info->last_poll_ns = st.lastPollTimeNs;
+        out_info->last_update_ns = st.lastUpdateTimeNs;
+        out_info->last_snapshot_ns = st.lastSnapshotTimeNs;
+        out_info->last_action_eval_ns = st.lastActionEvalTimeNs;
+        return AFFERORYTA_OK;
+    } catch (...) {
+        return AFFERORYTA_ERROR_INTERNAL;
+    }
+}
+
 } // extern "C"

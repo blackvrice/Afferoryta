@@ -10,7 +10,9 @@ set(_examples
     07_recorder_replay:afferoryta_example_replay
     08_virtual_device_test:afferoryta_example_virtual
     09_fixed_tick:afferoryta_example_fixed_tick
-    10_diagnostics:afferoryta_example_diagnostics)
+    10_diagnostics:afferoryta_example_diagnostics
+    13_graphoryta_integration:afferoryta_example_graphoryta
+    14_interforyta_integration:afferoryta_example_interforyta)
 foreach(_entry IN LISTS _examples)
     string(REPLACE ":" ";" _pair "${_entry}")
     list(GET _pair 0 _src)
@@ -30,20 +32,28 @@ if(AFFERORYTA_BUILD_TESTS)
     add_test(NAME example_replay COMMAND afferoryta_example_replay)
     add_test(NAME example_virtual COMMAND afferoryta_example_virtual)
     add_test(NAME example_fixed_tick COMMAND afferoryta_example_fixed_tick)
+    add_test(NAME example_graphoryta COMMAND afferoryta_example_graphoryta)
+    add_test(NAME example_interforyta COMMAND afferoryta_example_interforyta)
 endif()
 
 if(TARGET AfferorytaC)
     enable_language(C)
     add_executable(afferoryta_example_c 11_c_abi_example.c)
     target_link_libraries(afferoryta_example_c PRIVATE Afferoryta::C)
+    add_executable(afferoryta_example_nova_ffi 15_nova_ffi_integration.c)
+    target_link_libraries(afferoryta_example_nova_ffi PRIVATE Afferoryta::C)
     if(MSVC)
         target_compile_options(afferoryta_example_c PRIVATE /utf-8)
+        target_compile_options(afferoryta_example_nova_ffi PRIVATE /utf-8)
     endif()
     if(WIN32)
         add_custom_command(TARGET afferoryta_example_c POST_BUILD
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:AfferorytaC>" "$<TARGET_FILE_DIR:afferoryta_example_c>")
+        add_custom_command(TARGET afferoryta_example_nova_ffi POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:AfferorytaC>" "$<TARGET_FILE_DIR:afferoryta_example_nova_ffi>")
     endif()
     if(AFFERORYTA_BUILD_TESTS)
         add_test(NAME example_c COMMAND afferoryta_example_c)
+        add_test(NAME example_nova_ffi COMMAND afferoryta_example_nova_ffi)
     endif()
 endif()

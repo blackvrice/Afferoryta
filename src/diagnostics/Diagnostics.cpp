@@ -236,13 +236,18 @@ std::string InputDiagnostics::report(const InputSystem* input) const {
     }
     if (input) {
         const InputSystemStats st = input->stats();
-        out += fmt("queue: pushed=%llu coalesced=%llu droppedLossy=%llu droppedCritical=%llu grown=%llu highWater=%zu\n",
-                   static_cast<unsigned long long>(st.queue.pushed), static_cast<unsigned long long>(st.queue.coalesced),
-                   static_cast<unsigned long long>(st.queue.droppedLossy), static_cast<unsigned long long>(st.queue.droppedCritical),
-                   static_cast<unsigned long long>(st.queue.grown), static_cast<usize>(st.queue.highWater));
-        out += fmt("system: processed=%llu consumed=%llu tickApplied=%llu overflowResets=%llu\n",
+        out += fmt("queue: cap=%zu usage=%zu pushed=%llu coalesced=%llu droppedLossy=%llu droppedCritical=%llu grown=%llu highWater=%zu\n",
+                   st.queueCapacity, st.queueUsage, static_cast<unsigned long long>(st.queue.pushed),
+                   static_cast<unsigned long long>(st.queue.coalesced), static_cast<unsigned long long>(st.queue.droppedLossy),
+                   static_cast<unsigned long long>(st.queue.droppedCritical), static_cast<unsigned long long>(st.queue.grown),
+                   static_cast<usize>(st.queue.highWater));
+        out += fmt("system: processed=%llu consumed=%llu tickApplied=%llu overflowResets=%llu devices=%zu mem=%zu B\n",
                    static_cast<unsigned long long>(st.processed), static_cast<unsigned long long>(st.consumed),
-                   static_cast<unsigned long long>(st.tickApplied), static_cast<unsigned long long>(st.overflowResets));
+                   static_cast<unsigned long long>(st.tickApplied), static_cast<unsigned long long>(st.overflowResets),
+                   st.deviceCount, st.estimatedMemoryBytes);
+        out += fmt("timing (SDK internal, monotonic): poll=%.3fms snapshot=%.3fms action=%.3fms update=%.3fms\n",
+                   toMilliseconds(st.lastPollTimeNs), toMilliseconds(st.lastSnapshotTimeNs),
+                   toMilliseconds(st.lastActionEvalTimeNs), toMilliseconds(st.lastUpdateTimeNs));
         for (const DeviceInfo* d : input->devices().list()) {
             out += "  " + describeDevice(*d) + "\n";
         }

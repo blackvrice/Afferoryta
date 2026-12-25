@@ -112,6 +112,63 @@ private:
     InputSnapshot m_filtered;
 };
 
+// 표준 입력 컨텍스트 프리셋 (게임 · 에디터 · UI · 모달 · 콘솔 · 텍스트 편집 · 디버그 · 카메라)
+enum class ContextPreset : u8 {
+    Gameplay = 0,
+    CameraControl,
+    Editor,
+    Ui,
+    TextEditing,
+    Console,
+    ModalDialog,
+    Debugging,
+};
+
+[[nodiscard]] inline ContextConfig makeContextConfig(ContextPreset preset, WindowId window = {}) {
+    ContextConfig cfg;
+    cfg.window = window;
+    switch (preset) {
+    case ContextPreset::Gameplay:
+        cfg.name = "Gameplay";
+        cfg.priority = 0;
+        break;
+    case ContextPreset::CameraControl:
+        cfg.name = "CameraControl";
+        cfg.priority = 10;
+        break;
+    case ContextPreset::Editor:
+        cfg.name = "Editor";
+        cfg.priority = 20;
+        break;
+    case ContextPreset::Ui:
+        cfg.name = "UI";
+        cfg.priority = 50;
+        break;
+    case ContextPreset::TextEditing:
+        cfg.name = "TextEditing";
+        cfg.priority = 70;
+        cfg.textInput = true;
+        cfg.blockCategories = categoryBit(DeviceCategory::Keyboard);
+        break;
+    case ContextPreset::Console:
+        cfg.name = "Console";
+        cfg.priority = 80;
+        cfg.textInput = true;
+        cfg.blockCategories = categoryBit(DeviceCategory::Keyboard);
+        break;
+    case ContextPreset::ModalDialog:
+        cfg.name = "ModalDialog";
+        cfg.priority = 100;
+        cfg.modal = true;
+        break;
+    case ContextPreset::Debugging:
+        cfg.name = "Debugging";
+        cfg.priority = 120;
+        break;
+    }
+    return cfg;
+}
+
 // 장치 묶음 밖 입력을 지운다 (Device Filtering 도우미)
 void filterDevices(InputSnapshot& s, DeviceCategoryMask keep) noexcept;
 

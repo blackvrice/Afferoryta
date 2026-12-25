@@ -140,7 +140,12 @@ using PfnXInputSetState = DWORD(WINAPI*)(DWORD, XINPUT_VIBRATION*);
 using PfnXInputGetBattery = DWORD(WINAPI*)(DWORD, BYTE, XINPUT_BATTERY_INFORMATION*);
 using PfnXInputGetCaps = DWORD(WINAPI*)(DWORD, DWORD, XINPUT_CAPABILITIES*);
 
-constexpr std::pair<WORD, GamepadButton> kXInputButtons[] = {
+struct XInputButtonMap {
+    WORD mask;
+    GamepadButton button;
+};
+
+constexpr XInputButtonMap kXInputButtons[] = {
     {XINPUT_GAMEPAD_A, GamepadButton::South},
     {XINPUT_GAMEPAD_B, GamepadButton::East},
     {XINPUT_GAMEPAD_X, GamepadButton::West},
@@ -196,6 +201,7 @@ struct Win32Backend::Impl {
     bool rightShiftDown = false;
     bool printDown = false;
     Win32KeyboardLayout layout;
+    DeviceId lastRawKeyboardDevice;
 
     // 마우스
     u8 captured = 0;
@@ -214,6 +220,11 @@ struct Win32Backend::Impl {
 
     // 터치 · 펜
     std::vector<std::pair<HANDLE, DeviceId>> pointerDevices;
+
+    // GameInput (동적 로드 탐지) 및 XInput 폴백
+    HMODULE gameInputDll = nullptr;
+    bool gameInputAvailable = false;
+    std::string diagnostic;
 
     // XInput
     HMODULE xinput = nullptr;
@@ -345,17 +356,19 @@ struct Win32Backend::Impl {
         }
     }
     void registerRawInput(HWND target) {
-        if (!(opt.rawMouse || opt.deviceNotifications)) {
+        if (!(opt.rawMouse || opt.deviceNotifications || opt.rawKeyboardDeviceId)) {
             return;
         }
         RAWINPUTDEVICE rid[2]{};
         UINT n = 0;
         const DWORD notify = opt.deviceNotifications ? RIDEV_DEVNOTIFY : 0;
-        rid[n++] = {0x01, 0x02, notify, target}; // 마우스 (포커스가 있을 때만 — RIDEV_INPUTSINK 없음)
-        if (opt.deviceNotifications) {
-            rid[n++] = {0x01, 0x06, notify, target}; // 키보드: 연결 감지용 (키 입력은 WM_KEYDOWN 으로 받는다)
+        if (opt.rawMouse || opt.deviceNotifications) {
+            rid[n++] = {0x01, 0x02, notify, target}; // 마우스 (포커스가 있을 때만 — RIDEV_INPUTSINK 없음)
         }
-        if (RegisterRawInputDevices(rid, n, sizeof(RAWINPUTDEVICE))) {
+        if (opt.deviceNotifications || opt.rawKeyboardDeviceId) {
+            rid[n++] = {0x01, 0x06, notify, target}; // 키보드: 연결 감지 및 다중 키보드 DeviceId 식별 (키 이벤트는 WM_KEYDOWN 단일 경로)
+        }
+        if (n > 0 && RegisterRawInputDevices(rid, n, sizeof(RAWINPUTDEVICE))) {
             rawTarget = target;
         }
     }
@@ -363,8 +376,17 @@ struct Win32Backend::Impl {
         if (!rawTarget) {
             return;
         }
-        RAWINPUTDEVICE rid[2]{{0x01, 0x02, RIDEV_REMOVE, nullptr}, {0x01, 0x06, RIDEV_REMOVE, nullptr}};
-        RegisterRawInputDevices(rid, opt.deviceNotifications ? 2u : 1u, sizeof(RAWINPUTDEVICE));
+        RAWINPUTDEVICE rid[2]{};
+        UINT n = 0;
+        if (opt.rawMouse || opt.deviceNotifications) {
+            rid[n++] = {0x01, 0x02, RIDEV_REMOVE, nullptr};
+        }
+        if (opt.deviceNotifications || opt.rawKeyboardDeviceId) {
+            rid[n++] = {0x01, 0x06, RIDEV_REMOVE, nullptr};
+        }
+        if (n > 0) {
+            RegisterRawInputDevices(rid, n, sizeof(RAWINPUTDEVICE));
+        }
         rawTarget = nullptr;
     }
 
@@ -498,7 +520,7 @@ struct Win32Backend::Impl {
 
     // ------------------------------------------------------------------ 키보드
     void postKey(Window& w, bool down, Key key, u32 scancode, bool extended, u32 vk, bool repeat, bool imeProcessed) {
-        InputEvent e = makeKeyEvent(down, key, 0, currentModifiers(), repeat, w.id);
+        InputEvent e = makeKeyEvent(down, key, 0, currentModifiers(), repeat, w.id, lastRawKeyboardDevice);
         e.payload.key.locks = currentLocks();
         e.payload.key.scancode = scancode | (extended ? 0xE000u : 0u);
         e.payload.key.nativeKey = vk;
@@ -624,14 +646,14 @@ struct Win32Backend::Impl {
         const u8 bit = static_cast<u8>(1u << static_cast<u32>(b));
         u8 count = 1;
         if (down) {
-            if (captured == 0) {
+            if (opt.enableCursorCapture && captured == 0) {
                 SetCapture(static_cast<HWND>(m.hwnd)); // 창 밖에서 떼도 Up 을 받는다
             }
             captured = static_cast<u8>(captured | bit);
             count = clicks.onPress(b, p, sys ? sys->now() : monotonicNow());
         } else {
             captured = static_cast<u8>(captured & ~bit);
-            if (captured == 0 && GetCapture() == static_cast<HWND>(m.hwnd)) {
+            if (opt.enableCursorCapture && captured == 0 && GetCapture() == static_cast<HWND>(m.hwnd)) {
                 ReleaseCapture();
             }
         }
@@ -660,6 +682,15 @@ struct Win32Backend::Impl {
             return;
         }
         const RAWINPUT* ri = reinterpret_cast<const RAWINPUT*>(buf);
+        if (ri->header.dwType == RIM_TYPEKEYBOARD && opt.rawKeyboardDeviceId) {
+            // 다중 키보드 장치 ID 만 갱신한다 (키 이벤트는 WM_KEYDOWN/UP 단일 경로 → 중복 입력 없음)
+            DeviceId dev = rawDevice(ri->header.hDevice);
+            if (!dev.valid()) {
+                dev = registerRaw(ri->header.hDevice, RIM_TYPEKEYBOARD);
+            }
+            lastRawKeyboardDevice = dev;
+            return;
+        }
         if (ri->header.dwType != RIM_TYPEMOUSE || !opt.rawMouse) {
             return;
         }
@@ -787,6 +818,46 @@ struct Win32Backend::Impl {
             return {true, 0};
         }
         return {}; // 마우스 · 터치패드 포인터는 일반 마우스 메시지로
+    }
+
+    // ------------------------------------------------------------------ GameInput 동적 탐지 · XInput 폴백
+    void probeGameInput() {
+        gameInputAvailable = false;
+        if (!opt.enableGameInput) {
+            return;
+        }
+        if (!gameInputDll) {
+            gameInputDll = LoadLibraryExW(L"GameInput.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        }
+        if (gameInputDll) {
+            if (GetProcAddress(gameInputDll, "GameInputCreate") != nullptr) {
+                gameInputAvailable = true;
+            } else {
+                FreeLibrary(gameInputDll);
+                gameInputDll = nullptr;
+            }
+        }
+    }
+    void unloadGameInput() {
+        if (gameInputDll) {
+            FreeLibrary(gameInputDll);
+            gameInputDll = nullptr;
+        }
+        gameInputAvailable = false;
+    }
+    void updateDiagnostic() {
+        diagnostic = "win32: raw_input=";
+        diagnostic += opt.rawMouse ? "on" : "off";
+        diagnostic += ", xinput=";
+        diagnostic += xGetState ? "loaded" : "unavailable";
+        diagnostic += ", gameinput=";
+        if (!opt.enableGameInput) {
+            diagnostic += "disabled";
+        } else if (gameInputAvailable) {
+            diagnostic += "dll_detected(xinput_active_for_dedup)";
+        } else {
+            diagnostic += "unavailable(fallback=xinput)";
+        }
     }
 
     // ------------------------------------------------------------------ XInput
@@ -1221,12 +1292,18 @@ Status Win32Backend::attach(InputSystem& system) {
     (void)InputBackend::attach(system);
     m_impl->sys = &system;
     m_impl->thread = GetCurrentThreadId();
+    m_impl->probeGameInput();
     m_impl->loadXInput();
-    if (m_impl->opt.deviceNotifications || m_impl->opt.rawMouse) {
+    m_impl->updateDiagnostic();
+    if (m_impl->opt.deviceNotifications || m_impl->opt.rawMouse || m_impl->opt.rawKeyboardDeviceId) {
         m_impl->enumerateRaw();
     }
     return {};
 }
+
+std::string_view Win32Backend::diagnosticMessage() const noexcept { return m_impl->diagnostic; }
+
+bool Win32Backend::isGameInputAvailable() const noexcept { return m_impl->gameInputAvailable; }
 
 void Win32Backend::detach() {
     Impl& d = *m_impl;
@@ -1255,6 +1332,8 @@ void Win32Backend::detach() {
     d.rawDevices.clear();
     d.pointerDevices.clear();
     d.unloadXInput();
+    d.unloadGameInput();
+    d.lastRawKeyboardDevice = {};
     d.windows.clear();
     d.sys = nullptr;
     InputBackend::detach();

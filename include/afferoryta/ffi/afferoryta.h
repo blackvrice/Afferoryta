@@ -40,7 +40,7 @@
 extern "C" {
 #endif
 
-#define AFFERORYTA_C_API_VERSION 1u
+#define AFFERORYTA_C_API_VERSION 2u
 
 typedef uint8_t afferoryta_bool;
 typedef struct afferoryta_context afferoryta_context;
@@ -243,6 +243,92 @@ AFFERORYTA_C_API afferoryta_result afferoryta_replay_load(afferoryta_context* ct
 /* 재생 위치를 delta_ns × speed 만큼 옮기고 이벤트를 큐에 넣는다. out_done = 끝났나 */
 AFFERORYTA_C_API afferoryta_result afferoryta_replay_advance(afferoryta_context* ctx, uint64_t delta_ns, afferoryta_bool* out_done);
 AFFERORYTA_C_API afferoryta_result afferoryta_replay_set_speed(afferoryta_context* ctx, double speed);
+AFFERORYTA_C_API afferoryta_result afferoryta_replay_seek(afferoryta_context* ctx, uint64_t offset_ns);
+AFFERORYTA_C_API afferoryta_result afferoryta_replay_set_paused(afferoryta_context* ctx, afferoryta_bool paused);
+
+/* ------------------------------------------------------------ v0.2 확장 (C API v2, 하위 호환) */
+
+/* 여러 이벤트를 단일 락 획득으로 한 번에 제출한다 (아무 스레드). */
+AFFERORYTA_C_API afferoryta_result afferoryta_post_events_batch(afferoryta_context* ctx, const afferoryta_event* events,
+                                                                size_t count, uint64_t* out_last_sequence, size_t* out_queued);
+
+/* 백엔드 정보 조회 */
+typedef struct afferoryta_backend_info {
+    uint32_t struct_size;      /* sizeof(afferoryta_backend_info) */
+    uint32_t permission_state; /* afferoryta::BackendPermissionState */
+    uint64_t capabilities;     /* CapabilitySet 비트 마스크 */
+    afferoryta_bool is_native;
+    uint8_t reserved[7];
+    char name[32];
+    char diagnostic[128];
+} afferoryta_backend_info;
+
+AFFERORYTA_C_API afferoryta_result afferoryta_backend_get_info(const afferoryta_context* ctx, afferoryta_backend_info* out_info);
+
+/* 장치 열거 */
+typedef struct afferoryta_device_info {
+    uint32_t struct_size; /* sizeof(afferoryta_device_info) */
+    uint32_t id;
+    uint32_t type;        /* afferoryta::DeviceType */
+    uint16_t vendor_id;
+    uint16_t product_id;
+    uint64_t capabilities;
+    afferoryta_bool is_virtual;
+    uint8_t reserved[7];
+    char name[64];
+    char backend[32];
+} afferoryta_device_info;
+
+AFFERORYTA_C_API size_t afferoryta_device_count(const afferoryta_context* ctx);
+AFFERORYTA_C_API afferoryta_result afferoryta_device_get_info(const afferoryta_context* ctx, size_t index,
+                                                              afferoryta_device_info* out_info);
+
+/* 멀티스레드 읽기 안전 스냅샷 요약 (아무 스레드에서 호출 가능) */
+typedef struct afferoryta_snapshot_info {
+    uint32_t struct_size; /* sizeof(afferoryta_snapshot_info) */
+    uint32_t focus_window;
+    uint64_t index;
+    uint64_t version;
+    uint64_t start_ns;
+    uint64_t end_ns;
+    uint64_t first_sequence;
+    uint64_t last_sequence;
+    uint32_t event_count;
+    uint32_t text_event_count;
+    afferoryta_bool has_focus;
+    afferoryta_bool is_tick;
+    afferoryta_bool overflowed;
+    uint8_t reserved[5];
+} afferoryta_snapshot_info;
+
+AFFERORYTA_C_API uint64_t afferoryta_snapshot_version(const afferoryta_context* ctx, uint32_t source);
+AFFERORYTA_C_API afferoryta_result afferoryta_snapshot_read(const afferoryta_context* ctx, uint32_t source,
+                                                            afferoryta_snapshot_info* out_info);
+
+/* 진단 통계 조회 */
+typedef struct afferoryta_diagnostics_info {
+    uint32_t struct_size; /* sizeof(afferoryta_diagnostics_info) */
+    uint32_t reserved;
+    uint64_t pushed;
+    uint64_t coalesced;
+    uint64_t dropped_lossy;
+    uint64_t dropped_critical;
+    uint64_t processed;
+    uint64_t consumed;
+    uint64_t tick_applied;
+    uint64_t overflow_resets;
+    uint64_t queue_capacity;
+    uint64_t queue_usage;
+    uint64_t device_count;
+    uint64_t estimated_memory_bytes;
+    int64_t last_poll_ns;
+    int64_t last_update_ns;
+    int64_t last_snapshot_ns;
+    int64_t last_action_eval_ns;
+} afferoryta_diagnostics_info;
+
+AFFERORYTA_C_API afferoryta_result afferoryta_diagnostics_get(const afferoryta_context* ctx,
+                                                              afferoryta_diagnostics_info* out_info);
 
 #ifdef __cplusplus
 }

@@ -81,13 +81,14 @@ function(afferoryta_add_module module)
     endif()
     foreach(pdir IN LISTS platform_dirs)
         file(GLOB psources CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/${dir}/${pdir}/*.cpp"
+            "${PROJECT_SOURCE_DIR}/src/${dir}/${pdir}/*.mm"
             "${PROJECT_SOURCE_DIR}/src/${dir}/${pdir}/*.hpp")
         list(APPEND sources ${psources})
     endforeach()
 
     set(private_headers ${sources})
     list(FILTER private_headers INCLUDE REGEX "\\.hpp$")
-    list(FILTER sources INCLUDE REGEX "\\.cpp$")
+    list(FILTER sources INCLUDE REGEX "\\.(cpp|mm)$")
     if(sources)
         add_library(${target} ${sources} ${private_headers} ${headers})
         set(scope PUBLIC)

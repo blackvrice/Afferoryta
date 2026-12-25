@@ -15,7 +15,7 @@ if(AFFERORYTA_CONSUMER_MODE STREQUAL "LOCKFILE")
     include("${AFFERORYTA_DEPENDENCY_SCRIPT}")
     afferoryta_dependency(MODE PACKAGE LOCKFILE "${AFFERORYTA_CONSUMER_LOCKFILE}" COMPONENTS Input Action Context)
 else()
-    find_package(Afferoryta 0.1 CONFIG REQUIRED COMPONENTS Input Action Context)
+    find_package(Afferoryta 0.2 CONFIG REQUIRED COMPONENTS Input Action Context)
 endif()
 
 # 우산 타깃 (켜진 모든 모듈)
