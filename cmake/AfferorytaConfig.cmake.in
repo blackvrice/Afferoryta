@@ -14,7 +14,7 @@
 
 include(CMakeFindDependencyMacro)
 if(NOT TARGET Axiontela::Base)
-    find_dependency(Axiontela @AFFERORYTA_AXIONTELA_VERSION@ EXACT CONFIG COMPONENTS @AFFERORYTA_AXIONTELA_COMPONENTS_STR@)
+    find_dependency(Axiontela @AFFERORYTA_AXIONTELA_VERSION@ CONFIG COMPONENTS @AFFERORYTA_AXIONTELA_COMPONENTS_STR@)
 endif()
 set(Afferoryta_HAVE_SERIVEXA "@AFFERORYTA_HAVE_SERIVEXA@")
 # Serivexa: SerivexaProfile 통합에만 필요하다. 없으면 그 구성 요소만 없는 것으로 본다 (다른 타깃은 그대로 쓸 수 있다)
