@@ -595,7 +595,7 @@ afferoryta_result afferoryta_post_event(afferoryta_context* ctx, const afferoryt
             return fail(ctx, AFFERORYTA_ERROR_INVALID_ARGUMENT, "bad event");
         }
         InputEvent ie;
-        std::memcpy(&ie, e, sizeof(ie));
+        std::memcpy(static_cast<void*>(&ie), e, sizeof(ie));
         ie.sequence = 0;
         const u64 seq = ctx->input.post(ie);
         if (out_sequence) {
@@ -859,7 +859,7 @@ afferoryta_result afferoryta_post_events_batch(afferoryta_context* ctx, const af
         if (count > 0) {
             // afferoryta_event 와 InputEvent 의 크기 · 배치가 동일함을 static_assert 로 보장함
             std::vector<InputEvent> buf(count);
-            std::memcpy(buf.data(), events, count * sizeof(InputEvent));
+            std::memcpy(static_cast<void*>(buf.data()), events, count * sizeof(InputEvent));
             lastSeq = ctx->input.postBatch(buf, &queued);
         }
         if (out_last_sequence) {

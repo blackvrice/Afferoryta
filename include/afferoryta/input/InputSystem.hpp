@@ -68,7 +68,7 @@ struct InputSystemConfig {
 struct WindowDesc {
     NativeWindow native{};
     WindowMetrics metrics{};
-    std::string name;
+    std::string name{};
 };
 
 struct WindowInfo {

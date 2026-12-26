@@ -24,22 +24,6 @@ ActionMap gameplayMap() {
     m.addAction("Look", ActionType::Axis2D).bind(MouseAxis::RawDelta, Processor::sensitivity(0.1f));
     return m;
 }
-
-// 같은 입력을 틱마다 처리해 액션 상태 해시 목록을 만든다
-std::vector<u64> runTicks(test::TestInput& t, ContextId c, Timestamp start, int ticks, Duration tick) {
-    std::vector<u64> hashes;
-    Timestamp next = start;
-    for (int i = 0; i < ticks; ++i) {
-        next += static_cast<Timestamp>(tick);
-        if (t.clock.now() < next) {
-            t.clock.set(next);
-        }
-        t.input.update(next);
-        t.input.consumeTick(next);
-        hashes.push_back(actionStateHash(t.input.contexts().map(c), t.input.contexts().state(c)));
-    }
-    return hashes;
-}
 } // namespace
 
 TEST_CASE("Recording: file round trip keeps every event, header and device table") {

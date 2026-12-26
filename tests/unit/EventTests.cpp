@@ -98,7 +98,7 @@ TEST_CASE("ConcurrentEventQueue: gap-free sequence and multithreaded producers")
         if (e.sequence != expected++) {
             orderOk = false;
         }
-        const int t = static_cast<int>(e.payload.key.key) - static_cast<int>(Key::A);
+        const usize t = static_cast<usize>(e.payload.key.key) - static_cast<usize>(Key::A);
         if (e.timestamp <= lastPerThread[t]) {
             orderOk = false; // 한 스레드 안의 순서는 보존된다
         }

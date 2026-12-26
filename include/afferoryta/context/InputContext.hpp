@@ -39,7 +39,7 @@ struct ContextConfig {
     DeviceCategoryMask devices = kAllDeviceCategories;   // 이 컨텍스트가 보는 장치 (Device Filtering)
     DeviceCategoryMask blockCategories = 0;              // 활성일 때 아래로 보내지 않는 장치
     bool consumeBoundInput = true;                       // 켜진 액션의 입력을 소비 (액션 정의의 consumesInput 과 함께)
-    WindowId window;                                     // 이 창에 포커스가 있을 때만 활성 (0 = 아무 창)
+    WindowId window{};                                   // 이 창에 포커스가 있을 때만 활성 (0 = 아무 창)
     bool textInput = false;                              // 텍스트 입력 컨텍스트: 활성이면 키보드를 막는다 (blockCategories |= Keyboard)
 };
 

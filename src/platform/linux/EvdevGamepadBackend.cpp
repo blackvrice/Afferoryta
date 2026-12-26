@@ -433,7 +433,7 @@ Status EvdevGamepadBackend::attach(InputSystem& system) {
     m_impl->initUdev();
     const Timestamp t = system.now();
     m_impl->scanDirectory(t);
-    m_impl->nextScan = t + milliseconds(m_impl->opt.rescanIntervalMs);
+    m_impl->nextScan = t + static_cast<Timestamp>(milliseconds(m_impl->opt.rescanIntervalMs));
     return {};
 }
 
@@ -455,7 +455,7 @@ void EvdevGamepadBackend::poll(Timestamp now) {
 #if !defined(AFFERORYTA_HAVE_UDEV)
     if (m_impl->opt.enableHotplug && now >= m_impl->nextScan) {
         m_impl->scanDirectory(now);
-        m_impl->nextScan = now + milliseconds(m_impl->opt.rescanIntervalMs);
+        m_impl->nextScan = now + static_cast<Timestamp>(milliseconds(m_impl->opt.rescanIntervalMs));
     }
 #endif
     m_impl->pollPads(now);

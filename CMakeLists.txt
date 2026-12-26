@@ -25,6 +25,9 @@ option(AFFERORYTA_INTEGRATION_GLFW "GLFW callback adapter (no GLFW dependency �
 
 if(BUILD_SHARED_LIBS)
     set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
+if(BUILD_SHARED_LIBS OR AFFERORYTA_BUILD_C_SHARED)
+    # C ABI 공유 라이브러리 (afferoryta_c) 가 정적 모듈을 그대로 링크한다 — ELF 에서는 정적 모듈도 PIC 여야 한다
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
 if(NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)

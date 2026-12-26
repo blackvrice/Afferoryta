@@ -61,7 +61,7 @@ struct TriggerSpec {
     Duration time = 0;   // Hold · Tap · DoubleTap 시간, Repeat 간격
     Duration time2 = 0;  // Repeat 첫 지연
     f32 threshold = 0.5f; // AxisThreshold
-    ActionId chordAction;
+    ActionId chordAction{};
 
     [[nodiscard]] static TriggerSpec down() noexcept { return {}; }
     [[nodiscard]] static TriggerSpec press() noexcept { return {TriggerType::Press}; }

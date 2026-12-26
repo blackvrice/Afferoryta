@@ -36,7 +36,8 @@ int main() {
         std::printf("%s\n", describeDevice(*d).c_str());
     }
     std::printf("%s\n", describeSnapshot(input.frame()).c_str());
-    std::printf("update(): P50 %.1f µs, P99 %.1f µs\n", latency.percentile(50) / 1e3, latency.percentile(99) / 1e3);
+    std::printf("update(): P50 %.1f µs, P99 %.1f µs\n", static_cast<f64>(latency.percentile(50)) / 1e3,
+                static_cast<f64>(latency.percentile(99)) / 1e3);
     std::printf("%s\n", diag.report(&input).c_str());
     return 0;
 }

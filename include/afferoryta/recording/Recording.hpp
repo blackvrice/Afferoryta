@@ -41,11 +41,11 @@ inline constexpr u32 kRecordingVersion = 1;
 
 struct RecordingHeader {
     u32 version = kRecordingVersion;
-    std::string application;
-    std::string profile;          // 입력 프로파일 (Serialization 모듈의 텍스트 형식 등 — 애플리케이션이 정한다)
+    std::string application{};
+    std::string profile{};        // 입력 프로파일 (Serialization 모듈의 텍스트 형식 등 — 애플리케이션이 정한다)
     Timestamp startTime = 0;      // 첫 기준 시각 (보통 첫 이벤트 이전)
     Duration tickPeriod = 0;      // 고정 틱 길이 (ns, 0 = 틱 없음)
-    std::vector<DeviceInfo> devices;
+    std::vector<DeviceInfo> devices{};
 };
 
 struct Recording {

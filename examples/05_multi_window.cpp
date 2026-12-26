@@ -5,7 +5,9 @@
 
 #include "common/ExampleWindow.hpp"
 
+#if defined(_WIN32)
 using namespace afferoryta;
+#endif
 
 int main(int argc, char** argv) {
 #if defined(_WIN32)
