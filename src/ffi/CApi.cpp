@@ -125,7 +125,9 @@ afferoryta_result guard(afferoryta_context* ctx, F&& f) noexcept {
 size_t copyOut(std::string_view s, char* buffer, size_t capacity) noexcept {
     if (buffer && capacity > 0) {
         const size_t n = s.size() < capacity - 1 ? s.size() : capacity - 1;
-        std::memcpy(buffer, s.data(), n);
+        if (n > 0) { // 빈 string_view 의 data() 는 널일 수 있다 — memcpy 는 길이가 0 이어도 널을 받지 않는다
+            std::memcpy(buffer, s.data(), n);
+        }
         buffer[n] = '\0';
     }
     return s.size();
