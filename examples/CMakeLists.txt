@@ -45,6 +45,9 @@ if(TARGET AfferorytaC)
     if(MSVC)
         target_compile_options(afferoryta_example_c PRIVATE /utf-8)
         target_compile_options(afferoryta_example_nova_ffi PRIVATE /utf-8)
+    elseif(AFFERORYTA_ENABLE_SANITIZERS)
+        # UBSan 으로 만든 C++ .so 를 링크하면 UBSan C++ 런타임이 필요하다 → C++ 링커로
+        set_target_properties(afferoryta_example_c afferoryta_example_nova_ffi PROPERTIES LINKER_LANGUAGE CXX)
     endif()
     if(WIN32)
         add_custom_command(TARGET afferoryta_example_c POST_BUILD

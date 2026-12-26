@@ -43,6 +43,10 @@ if(TARGET AfferorytaC)
     else()
         target_compile_options(afferoryta_c_test PRIVATE -Wall -Wextra -Werror -pedantic)
     endif()
+    if(AFFERORYTA_ENABLE_SANITIZERS AND NOT MSVC)
+        # C 실행 파일이 UBSan 으로 만든 C++ .so (afferoryta_c) 를 링크하면 UBSan C++ 런타임이 필요하다 → C++ 링커로
+        set_target_properties(afferoryta_c_test PROPERTIES LINKER_LANGUAGE CXX)
+    endif()
     add_test(NAME afferoryta_c_test COMMAND afferoryta_c_test)
     if(WIN32)
         # 공유 라이브러리를 실행 파일 옆에서 찾게 한다

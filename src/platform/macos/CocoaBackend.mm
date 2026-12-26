@@ -15,6 +15,9 @@
 #include <afferoryta/input/InputSystem.hpp>
 #include <afferoryta/platform/KeyMaps.hpp>
 
+// ARC 의 (__bridge T) 는 C 형식 캐스트로만 쓸 수 있다
+#pragma clang diagnostic ignored "-Wold-style-cast"
+
 namespace afferoryta::inline AFFERORYTA_ABI_NAMESPACE {
 namespace {
 
