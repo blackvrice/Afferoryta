@@ -1,5 +1,7 @@
 #include <afferoryta/virtual_device/VirtualDevice.hpp>
 
+#include <algorithm>
+
 namespace afferoryta::inline AFFERORYTA_ABI_NAMESPACE {
 
 VirtualDevice::VirtualDevice(InputSystem& system, DeviceType type, std::string name, CapabilitySet caps) : m_system(&system) {

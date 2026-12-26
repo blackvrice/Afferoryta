@@ -6,6 +6,16 @@
 #include <string_view>
 #include <vector>
 
+#if !defined(__cpp_lib_to_chars)
+#include <cerrno>
+#include <cmath>
+#include <locale.h>
+#include <stdlib.h>
+#if defined(__APPLE__)
+#include <xlocale.h>
+#endif
+#endif
+
 #include <afferoryta/core/Types.hpp>
 
 namespace afferoryta::inline AFFERORYTA_ABI_NAMESPACE::detail {
@@ -67,8 +77,25 @@ struct Call {
     if (s.front() == '+') {
         s.remove_prefix(1);
     }
+#if defined(__cpp_lib_to_chars)
     const auto r = std::from_chars(s.data(), s.data() + s.size(), out);
     return r.ec == std::errc{} && r.ptr == s.data() + s.size();
+#else
+    // 부동소수 from_chars 가 없는 표준 라이브러리 (Apple libc++) — C 로케일에 묶은 strtof_l 로 같은 문법만 받는다
+    if (s.empty() || s.front() == '+' || s.find_first_of("xX") != std::string_view::npos) {
+        return false;
+    }
+    static const locale_t cLocale = ::newlocale(LC_ALL_MASK, "C", locale_t{});
+    const std::string terminated(s);
+    char* end = nullptr;
+    errno = 0;
+    const f32 v = ::strtof_l(terminated.c_str(), &end, cLocale);
+    if (end != terminated.c_str() + terminated.size() || (errno == ERANGE && (std::isinf(v) || v == 0.f))) {
+        return false;
+    }
+    out = v;
+    return true;
+#endif
 }
 
 [[nodiscard]] inline std::string formatFloat(f32 v) {

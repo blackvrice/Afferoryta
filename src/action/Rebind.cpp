@@ -1,5 +1,6 @@
 #include <afferoryta/action/Rebind.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 namespace afferoryta::inline AFFERORYTA_ABI_NAMESPACE {

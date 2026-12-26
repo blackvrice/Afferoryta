@@ -57,9 +57,14 @@ TEST_CASE("Wheel coalescing preserves total scroll delta while critical events n
 }
 
 TEST_CASE("ImmutableSnapshotBuffer multi-thread concurrent publish and multi-reader stress") {
-    ManualClock clock;
+    // 생산자 스레드도 시계를 읽는다 (timestamp 가 0 인 이벤트) — ManualClock 은 스레드 안전이 아니므로 원자 시계를 쓴다
+    std::atomic<Timestamp> clock{1'000'000'000};
     InputSystem input;
-    input.setClock([](void* u) noexcept { return static_cast<ManualClock*>(u)->now(); }, &clock);
+    input.setClock([](void* u) noexcept { return static_cast<std::atomic<Timestamp>*>(u)->load(std::memory_order_relaxed); },
+                   &clock);
+    const auto advance = [&clock](Duration d) {
+        return clock.fetch_add(static_cast<Timestamp>(d), std::memory_order_relaxed) + static_cast<Timestamp>(d);
+    };
 
     std::atomic<bool> stop{false};
     std::atomic<u64> totalReads{0};
@@ -97,12 +102,12 @@ TEST_CASE("ImmutableSnapshotBuffer multi-thread concurrent publish and multi-rea
     }
 
     for (int f = 0; f < 100; ++f) {
-        input.update(clock.advance(milliseconds(1)));
+        input.update(advance(milliseconds(1)));
     }
     for (auto& t : producers) {
         t.join();
     }
-    input.update(clock.advance(milliseconds(1)));
+    input.update(advance(milliseconds(1)));
     stop.store(true, std::memory_order_release);
     for (auto& t : readers) {
         t.join();

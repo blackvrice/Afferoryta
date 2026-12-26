@@ -30,7 +30,7 @@ public:
         if (!m_state) {
             return 0;
         }
-        const u32 evdevCode = linux_input::evdevFromKey(key);
+        const u32 evdevCode = evdev::codeFromKey(key);
         if (evdevCode == 0) {
             return 0;
         }
@@ -151,7 +151,7 @@ struct WaylandBackend::Impl {
             return;
         }
         const bool down = (state == WL_KEYBOARD_KEY_STATE_PRESSED);
-        const Key k = linux_input::keyFromEvdev(key);
+        const Key k = evdev::keyFromCode(key);
         InputEvent e = makeKeyEvent(down, k, 0, d->mods, false, d->focusedWindow);
         e.payload.key.scancode = key;
         if (d->xkbState && down) {
@@ -271,8 +271,20 @@ struct WaylandBackend::Impl {
     }
 
     static constexpr wl_keyboard_listener kKbListener{kbKeymap, kbEnter, kbLeave, kbKey, kbModifiers, kbRepeatInfo};
-    static constexpr wl_pointer_listener kPtrListener{ptrEnter, ptrLeave, ptrMotion, ptrButton, ptrAxis, ptrFrame, ptrAxisSource,
-                                                      ptrAxisStop, ptrAxisDiscrete};
+    // wl_seat 버전 5 까지만 묶으므로 그 뒤에 더해진 콜백 (axis_value120 등, libwayland 버전마다 다르다) 은 비워 둔다
+    static constexpr wl_pointer_listener kPtrListener = [] {
+        wl_pointer_listener l{};
+        l.enter = ptrEnter;
+        l.leave = ptrLeave;
+        l.motion = ptrMotion;
+        l.button = ptrButton;
+        l.axis = ptrAxis;
+        l.frame = ptrFrame;
+        l.axis_source = ptrAxisSource;
+        l.axis_stop = ptrAxisStop;
+        l.axis_discrete = ptrAxisDiscrete;
+        return l;
+    }();
     static constexpr wl_touch_listener kTouchListener{touchDown, touchUp, touchMotion, touchFrame, touchCancel, nullptr, nullptr};
 
     static void seatCaps(void* data, wl_seat* seat, uint32_t caps) {

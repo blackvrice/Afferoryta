@@ -13,6 +13,8 @@
 #include <X11/XKBlib.h>
 #include <X11/Xlib.h>
 #include <X11/extensions/XInput2.h>
+// Xlib.h 가 Status 를 int 로 치환하는 매크로로 정의한다 — afferoryta::Status 와 부딪힌다
+#undef Status
 #endif
 
 namespace afferoryta::inline AFFERORYTA_ABI_NAMESPACE {
@@ -210,7 +212,7 @@ bool X11Backend::handleXEvent(const void* xevent) {
     case KeyRelease: {
         const Impl::Win* w = m_impl->findWindow(ev->xkey.window);
         const WindowId wid = w ? w->id : WindowId{};
-        const Key k = linux_input::keyFromXkbKeycode(ev->xkey.keycode);
+        const Key k = evdev::keyFromXkbKeycode(ev->xkey.keycode);
         InputEvent e = makeKeyEvent(ev->type == KeyPress, k, 0, x11Modifiers(ev->xkey.state), false, wid);
         e.payload.key.scancode = ev->xkey.keycode;
         m_impl->sys->post(e);
